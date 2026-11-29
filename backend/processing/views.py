@@ -13,7 +13,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from accounts.permissions import HasRole
-from api.models import Incident, IncidentTimeline, Employee, ConfigurationItem, BusinessService
+from api.models import Incident, IncidentTimeline, Employee, ConfigurationItem, BusinessService, MonitoringSystem
 from api.serializers import IncidentSerializer, ResourceSerializer, ServiceSerializer
 
 from api.models import Subscription
@@ -27,11 +27,14 @@ def _token(request):
             token = auth[len('Bearer '):]
     return token
 
-def _accept(request, normalizer):
+def _accept(request, normalizer, source):
     if not hmac.compare_digest(_token(request).encode(), settings.WEBHOOK_TOKEN.encode()):
         return Response({'detail': 'Неверный ключ'}, status=status.HTTP_403_FORBIDDEN)
+
+    system = MonitoringSystem.objects.filter(system_type=source, is_active=True).first()
+    mapping = system.payload_mapping if system else {}
     try:
-        events = normalizer(request.data)
+        events = normalizer(request.data, mapping)
     except InvalidEvent as error:
         return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -43,7 +46,8 @@ def _accept(request, normalizer):
     inserted = 0
     if events:
         placeholders = ', '.join(
-            ["(%s, %s, %s, %s, %s, %s, clock_timestamp(), 'new', '', 0, %s::jsonb)"] * len(events)
+            ["(%s, %s, %s, %s, %s, %s, clock_timestamp(), 'new', '', 0, %s::jsonb, "
+             "%s, %s, %s, %s::jsonb)"] * len(events)
         )
         params = []
         payload = json.dumps(request.data, ensure_ascii=False, default=str)
@@ -51,13 +55,18 @@ def _accept(request, normalizer):
             params.extend([
                 event['source'], event['external_id'], event['kind'],
                 event['resource_name'], event['title'], event['severity'], payload,
+                event.get('identifier_type', 'hostname'),
+                event.get('identifier_value', ''),
+                event.get('parse_status', 'ok'),
+                json.dumps(event.get('parse_missing', []), ensure_ascii=False),
             ])
 
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute(
                 'INSERT INTO processing_incomingevent '
                 '(source, external_id, kind, resource_name, title, severity, received_at, '
-                ' status, error, attempts, payload) '
+                ' status, error, attempts, payload, identifier_type, identifier_value, '
+                ' parse_status, parse_missing) '
                 f'VALUES {placeholders} '
                 'ON CONFLICT (source, external_id, kind) DO NOTHING '
                 'RETURNING id',
@@ -75,14 +84,14 @@ def _accept(request, normalizer):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def zabbix_webhook(request):
-    return _accept(request, from_zabbix)
+    return _accept(request, from_zabbix, 'zabbix')
 
 
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def alertmanager_webhook(request):
-    return _accept(request, from_alertmanager)
+    return _accept(request, from_alertmanager, 'prometheus')
 
 
 # --- Разбор инцидента --------------------------------------------------------

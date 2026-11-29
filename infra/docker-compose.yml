@@ -7,8 +7,9 @@ name: vkr-infra
 
 services:
   postgres:
-    # TimescaleDB: поток событий хранится в hypertable. На обычном PostgreSQL
-    # конвейер тоже работает — таблица потока просто остается обычной.
+    # TimescaleDB: поток событий и история проверок/переходов хранятся в
+    # hypertable (processing_eventstream, api_cicheckhistory, api_eventtransition).
+    # На обычном PostgreSQL конвейер тоже работает — таблицы просто остаются обычными.
     image: timescale/timescaledb:latest-pg16
     container_name: vkr-postgres
     restart: unless-stopped

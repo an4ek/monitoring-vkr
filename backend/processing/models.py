@@ -19,8 +19,15 @@ class IncomingEvent(models.Model):
         NEW = 'new', 'Принято'
         ATTACHED = 'attached', 'Обработано'
         RECOVERED = 'recovered', 'Восстановление обработано'
+        UNMATCHED = 'unmatched', 'Ресурс не сопоставлен'
+        SUPPRESSED = 'suppressed', 'Подавлено ремонтом'
         UNKNOWN_RESOURCE = 'unknown_resource', 'Ресурса нет в каталоге'
         FAILED = 'failed', 'Ошибка обработки'
+
+    class ParseStatus(models.TextChoices):
+        OK = 'ok', 'Разобрано полностью'
+        PARTIAL = 'partial', 'Разобрано частично'
+        FAILED = 'failed', 'Не разобрано'
 
     source = models.CharField(max_length=20, choices=Source.choices)
     external_id = models.CharField(max_length=200)
@@ -35,6 +42,14 @@ class IncomingEvent(models.Model):
     error = models.TextField(blank=True)
     attempts = models.IntegerField(default=0, db_default=0)  # сколько раз событие обрабатывали
     payload = models.JSONField(default=dict)
+    # Идентификатор в системе мониторинга: host в Zabbix, instance в Prometheus.
+    identifier_type = models.CharField(max_length=20, default='hostname')
+    identifier_value = models.CharField(max_length=300, blank=True)
+    # Качество разбора вебхука и список недостающих полей.
+    parse_status = models.CharField(
+        max_length=10, choices=ParseStatus.choices, default=ParseStatus.OK,
+    )
+    parse_missing = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ['received_at']

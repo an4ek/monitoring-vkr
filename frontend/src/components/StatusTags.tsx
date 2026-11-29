@@ -1,6 +1,12 @@
 import { Tag } from 'antd'
-import type { IncidentStatus, ServiceStatus, Severity } from '../types.ts'
-import { incidentStatusLabels, serviceStatusLabels, severityLabels } from '../utils/labels.ts'
+import type { CIStatus, IncidentStatus, ParseStatus, ServiceStatus, Severity } from '../types.ts'
+import {
+  ciStatusLabels,
+  incidentStatusLabels,
+  parseStatusLabels,
+  serviceStatusLabels,
+  severityLabels,
+} from '../utils/labels.ts'
 
 // Цветные метки статусов. Используются на всех страницах, чтобы цвета везде совпадали.
 
@@ -16,5 +22,15 @@ export function SeverityTag({ severity }: { severity: Severity }) {
 
 export function ServiceStatusTag({ status }: { status: ServiceStatus }) {
   const label = serviceStatusLabels[status]
+  return <Tag color={label.color}>{label.text}</Tag>
+}
+
+export function CIStatusTag({ status }: { status: CIStatus }) {
+  const label = ciStatusLabels[status]
+  return <Tag color={label.color}>{label.text}</Tag>
+}
+
+export function ParseStatusTag({ status }: { status: ParseStatus }) {
+  const label = parseStatusLabels[status]
   return <Tag color={label.color}>{label.text}</Tag>
 }

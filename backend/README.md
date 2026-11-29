@@ -5,7 +5,7 @@ Django + Django REST Framework (API-сервер). События проходя
 | Приложение | Что внутри |
 |---|---|
 | `api/` | Каталог (отделы, сотрудники, сервисы, ресурсы с зависимостями), инциденты, история, события; API на чтение; тестовые данные (`load_mocks`) |
-| `processing/` | Прием событий от Zabbix и Alertmanager; конвейер в базе (миграция `0006`: landing → поток TimescaleDB → кэш → CMDB → архив); функции группировки в инцидент, первопричины, состояния сервисов и автозакрытия (миграция `0005`); эталон на Python в `logic.py`; функции рассылки оповещений (автоматически не вызываются), кнопки «Взять в работу» и «Закрыть», подписки |
+| `processing/` | Прием событий от Zabbix и Alertmanager; конвейер в базе (миграция `0006`: landing → поток TimescaleDB → кэш → CMDB → архив); функции группировки в инцидент, первопричины, состояния сервисов и автозакрытия (миграция `0005`); идентификаторы CI, статусы из проверок, мигание, ремонтные окна, карантин discovery (миграция `0007`); эталон на Python в `logic.py`; функции рассылки оповещений (автоматически не вызываются), кнопки «Взять в работу» и «Закрыть», подписки |
 | `accounts/` | Вход по логину и паролю, роли: администратор, инженер, руководитель |
 
 ## Запуск
@@ -45,7 +45,7 @@ python manage.py demo_failure --recover  # прислать события о в
 4. Войти как инженер (`ivanov`) и нажать «Взять в работу», затем «Закрыть». В журнале и карточке видно, кто взял и кто закрыл. Под руководителем (`orlova`) и администратором (`admin`) этих кнопок нет.
 5. Или вместо ручного закрытия выполнить `demo_failure --recover`: инцидент закроется сам, сервисы вернутся в «Работает».
 
-Проверки: `python manage.py test processing accounts`.
+Проверки: `python manage.py test` (или `python manage.py test processing accounts`).
 
 ## Вход и роли
 
@@ -117,6 +117,39 @@ docker exec -it vkr-postgres psql -U monitoring -d monitoring -c 'CALL reprocess
 - `processing.trigger_off = 'on'` отключает триггер целиком. Он нужен только тестам, которые проверяют эталон на Python.
 
 Ограничение: отмена запроса или таймаут (`query_canceled`, например `statement_timeout`), обрыв соединения и ошибка внутри самого обработчика ошибок не перехватываются. Тогда откатывается вся транзакция вместе с пачкой, вебхук отвечает `500`, и мониторинг присылает события повторно.
+
+## Идентификаторы, статусы, ремонт и discovery (миграция `processing/0007`)
+
+Миграция `0007_identifier_status_maintenance.py` добавляет поверх конвейера:
+
+- **Склейка систем мониторинга.** `api_ciidentifier` хранит пары «система + тип + значение» (`hostname`, `ip`, `mac`, `serial`, `external`, `instance`) и уникальна по ним. Первое событие с известным именем ресурса закрепляет идентификатор за CI, следующие события находят CI уже по идентификатору. Если CI не найден, событие получает статус `unmatched`, сохраняется без `ci_id` и попадает в `api_unmatchedevent` — очередь ручной привязки (`POST /api/unmatched-events/{id}/bind/`).
+- **Статус CI из проверок.** `api_cicheck` — текущее состояние проверок (`ping`, `port`, `http`, `agent`, `metric`), `api_cicheckhistory` — история смен. `api_cistatusrule` задает правила вывода статуса (`conditions` + `result_status`, по убыванию `priority`); без правил действует встроенное: любой `down` → `down`, `degraded` → `degraded`, все `ok` → `ok`. Статус пишется в `ConfigurationItem.current_status` (`ok/degraded/down/unknown`), статусы сервисов пересчитываются по графу.
+- **Переходы и мигание.** Триггер на `api_event` пишет смены `firing ↔ resolved` в `api_eventtransition` и обновляет `api_cistability`. Если за окно (по умолчанию 60 минут) набралось `processing.flap_threshold` переходов (по умолчанию 5), источник помечается `is_flapping`, а в историю инцидента пишется одно предупреждение вместо рассылки по каждому событию. Порог и окно настраиваются параметрами `processing.flap_threshold` и `processing.flap_window_minutes`.
+- **Ремонтные окна.** `api_maintenancewindow` + `api_maintenancewindowscope` (ресурс, сервис, зона или класс CI). Событие внутри окна сохраняется со статусом `suppressed` и `suppressed_reason = 'maintenance'`, но не открывает инцидент и не меняет состояние ресурса. Функция `processing_maintenance_seconds()` считает честные секунды ремонта для доступности сервиса.
+- **План внедрения и карантин.** `api_onboardingplan` + `api_onboardingplanitem` задают ожидаемые имена/IP/классы и окно. Discovery/import создает CI в статусе `active` и привязывает к плану, только если ресурс есть в утвержденном плане и попадает в окно. Остальные ресурсы создаются в статусе `pending` (карантин). То же правило продублировано BEFORE INSERT-триггером.
+- **Discovery-коннекторы.** `api_discoveryconnector` + `api_discoveryrun` хранят расписание, `last_run_at` и счетчики найденных/новых/исчезнувших ресурсов. Ресурс, которого нет N запусков подряд (`stale_after_runs`), получает `lifecycle_status = 'stale'`, но не удаляется.
+- **Подсказки.** `api_hint` подбирается по классу первопричины и регулярному выражению по тексту событий; отдается в `IncidentSerializer.hints` и `GET /api/incidents/{id}/hints/`. Поле `runbook_url` у CI остается для внешних ссылок.
+
+### TimescaleDB
+
+`api_cicheckhistory` (по `changed_at`) и `api_eventtransition` (по `at`) создаются как hypertable, если расширение TimescaleDB доступно. Миграция `api/0003` проверяет `pg_available_extensions` и при отсутствии расширения оставляет обычные таблицы — приложение работает одинаково. Поток `processing_eventstream` становится hypertable в миграции `0006`.
+
+### Настройка вебхука и `payload_mapping`
+
+У `MonitoringSystem` есть поле `payload_mapping` — JSON с путями к полям вебхука:
+
+```json
+{
+  "external_id": "event.id",
+  "resource_name": "host.name",
+  "title": "name",
+  "severity": "severity",
+  "identifier_type": "host.type",
+  "identifier_value": "host.name"
+}
+```
+
+Пустое поле означает стандартные имена Zabbix/Alertmanager. Готовый шаблон с учетом маппинга отдает `GET /api/monitoring-systems/{id}/webhook_template/` и поле `webhook_template` в списке систем — его можно скопировать в настройки мониторинга. Разбор терпимый: событие с неполными полями сохраняется, получает `parse_status` (`ok/partial/failed`) и список `parse_missing`; эти же поля видны у `Event` и на карточке инцидента.
 
 ## Настройки (переменные окружения)
 

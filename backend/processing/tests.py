@@ -6,17 +6,24 @@
 одинаковые данные.
 """
 from unittest import mock
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
 
 from api.models import (
-    BusinessService, Event, Incident, IncidentService, IncidentTimeline, MonitoringSystem,
-    Notification, ResourceState, Subscription,
+    BusinessService, CICheck, CICheckHistory, CIIdentifier, CIStability, CIClass,
+    ConfigurationItem, Department, DiscoveryConnector, Event, Hint, Incident,
+    IncidentService, IncidentTimeline, MaintenanceWindow, MaintenanceWindowScope,
+    MonitoringSystem, Notification, OnboardingPlan, OnboardingPlanItem,
+    ResourceState, Subscription, UnmatchedEvent,
 )
+from api.discovery import finish_run, start_run
+from api.hints import hints_for_incident
 from processing import logic
 from processing.models import IncomingEvent
 from processing.normalize import from_alertmanager, from_zabbix
@@ -25,7 +32,7 @@ from processing.tasks import send_notifications
 RESULT_BY_STATUS = {
     IncomingEvent.Status.ATTACHED: 'attached',
     IncomingEvent.Status.RECOVERED: 'recovery',
-    IncomingEvent.Status.UNKNOWN_RESOURCE: 'unknown_resource',
+    IncomingEvent.Status.UNMATCHED: 'unmatched',
     IncomingEvent.Status.FAILED: 'failed',
 }
 
@@ -83,8 +90,8 @@ class ScenarioMixin:
         self.assertEqual(Event.objects.count(), 1)
 
     def test_unknown_resource_is_saved(self):
-        self.assertEqual(self.handle(1, 'no-such-host')[0], 'unknown_resource')
-        self.assertEqual(IncomingEvent.objects.get().status, IncomingEvent.Status.UNKNOWN_RESOURCE)
+        self.assertEqual(self.handle(1, 'no-such-host')[0], 'unmatched')
+        self.assertEqual(IncomingEvent.objects.get().status, IncomingEvent.Status.UNMATCHED)
         self.assertEqual(Event.objects.count(), 0)
 
     def test_grouping_and_root_cause(self):
@@ -279,7 +286,7 @@ def snapshot():
             for s in ResourceState.objects.order_by('resource_id')
         ],
         'incident_services': sorted(IncidentService.objects.values_list('incident_id', 'service_id', 'impact_level')),
-        'services': list(BusinessService.objects.order_by('id').values_list('id', 'current_status', 'status_updated_at')),
+        'services': list(BusinessService.objects.order_by('id').values_list('id', 'current_status')),
         'monitoring_systems': list(MonitoringSystem.objects.order_by('id').values_list(
             'id', 'name', 'system_type', 'base_url', 'ingest_method', 'webhook_secret_hash', 'is_active', 'last_event_at')),
         'incoming': sorted(
@@ -502,3 +509,185 @@ class AccessTests(TestCase):
             response = self.client.post('/api/services/1/owner/', {'person_id': bad}, content_type='application/json')
             self.assertEqual(response.status_code, 400)
             self.assertEqual(response.json()['detail'], 'Выберите сотрудника')
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
+class SchemaFeatureTests(TestCase):
+    """Новая схема: идентификаторы, статусы CI, мигание, ремонт, план и discovery."""
+
+    def setUp(self):
+        reset_demo_data()
+
+    def feed_identified(self, event_id, host, identifier_type='hostname', identifier_value=None):
+        data = zabbix(event_id, host)
+        return IncomingEvent.objects.create(
+            **data,
+            identifier_type=identifier_type,
+            identifier_value=host if identifier_value is None else identifier_value,
+            payload=data,
+        )
+
+    def test_identifier_is_learned_and_resolves_alias(self):
+        first = self.feed_identified(1, 'web-01', 'ip', '10.0.0.5')
+        first.refresh_from_db()
+        self.assertEqual(first.status, IncomingEvent.Status.ATTACHED)
+        ci = ConfigurationItem.objects.get(name='web-01')
+        self.assertTrue(
+            CIIdentifier.objects.filter(ci=ci, id_type='ip', value='10.0.0.5').exists()
+        )
+
+        # Имя в событии другое, но идентификатор уже закреплен за web-01.
+        second = self.feed_identified(2, 'web-alias', 'ip', '10.0.0.5')
+        second.refresh_from_db()
+        self.assertEqual(second.status, IncomingEvent.Status.ATTACHED)
+        self.assertEqual(Event.objects.get(fingerprint='2').ci_id, ci.id)
+
+    def test_unmatched_event_goes_to_manual_queue(self):
+        incoming = self.feed_identified(1, 'no-such-host')
+        incoming.refresh_from_db()
+        self.assertEqual(incoming.status, IncomingEvent.Status.UNMATCHED)
+        unmatched = UnmatchedEvent.objects.get()
+        self.assertEqual((unmatched.status, unmatched.resource_name), ('open', 'no-such-host'))
+        self.assertEqual(Event.objects.count(), 0)
+
+    def test_unmatched_event_can_be_bound_to_ci(self):
+        self.feed_identified(1, 'no-such-host')
+        unmatched = UnmatchedEvent.objects.get()
+        ci = ConfigurationItem.objects.get(name='web-01')
+        self.client.force_login(User.objects.get(username='ivanov'))
+
+        response = self.client.post(
+            f'/api/unmatched-events/{unmatched.id}/bind/',
+            {'ci_id': ci.id, 'note': 'Это тот же сервер'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        unmatched.refresh_from_db()
+        self.assertEqual((unmatched.status, unmatched.ci_id), ('bound', ci.id))
+        self.assertTrue(
+            CIIdentifier.objects.filter(ci=ci, id_type='hostname', value='no-such-host').exists()
+        )
+
+    def test_ci_status_is_derived_from_checks_and_rules(self):
+        ci = ConfigurationItem.objects.get(name='web-01')
+        CICheck.objects.create(ci=ci, check_type='ping', state='down', changed_at=timezone.now())
+        ci.refresh_from_db()
+        self.assertEqual(ci.current_status, 'down')
+
+        CICheck.objects.create(ci=ci, check_type='agent', state='ok', changed_at=timezone.now())
+        ci.refresh_from_db()
+        self.assertEqual(ci.current_status, 'degraded')
+        self.assertEqual(CICheckHistory.objects.filter(ci=ci).count(), 2)
+
+    def test_frequent_transitions_mark_source_as_flapping(self):
+        ci = ConfigurationItem.objects.get(name='web-01')
+        system = MonitoringSystem.objects.get(system_type='zabbix')
+        now = timezone.now()
+        for index, status in enumerate(('firing', 'resolved') * 3):
+            Event.objects.create(
+                monitoring_system=system, ci=ci, fingerprint=f'flap-{index}', title='x',
+                severity='critical', status=status,
+                event_time=now + timedelta(seconds=index),
+                last_seen_at=now + timedelta(seconds=index),
+            )
+
+        stability = CIStability.objects.get(ci=ci, window_minutes=60)
+        self.assertGreaterEqual(stability.flap_count, 5)
+        self.assertTrue(stability.is_flapping)
+
+    def test_maintenance_window_suppresses_event(self):
+        ci = ConfigurationItem.objects.get(name='web-01')
+        window = MaintenanceWindow.objects.create(
+            title='Плановые работы',
+            starts_at=timezone.now() - timedelta(hours=1),
+            ends_at=timezone.now() + timedelta(hours=1),
+            source=MaintenanceWindow.Source.SITE,
+        )
+        MaintenanceWindowScope.objects.create(window=window, ci=ci)
+
+        incoming = self.feed_identified(1, 'web-01')
+        incoming.refresh_from_db()
+        self.assertEqual(incoming.status, IncomingEvent.Status.SUPPRESSED)
+
+        event = Event.objects.get()
+        self.assertEqual((event.status, event.suppressed_reason), ('suppressed', 'maintenance'))
+        self.assertFalse(Incident.objects.filter(root_cause_ci=ci).exists())
+
+    def test_onboarding_plan_activates_only_planned_ci(self):
+        plan = OnboardingPlan.objects.create(
+            title='План внедрения',
+            window_start=timezone.now() - timedelta(hours=1),
+            window_end=timezone.now() + timedelta(hours=1),
+            status=OnboardingPlan.Status.APPROVED,
+        )
+        ci_class = CIClass.objects.get(code='server')
+        OnboardingPlanItem.objects.create(plan=plan, expected_name='new-host', ci_class=ci_class)
+        department = Department.objects.get(code='infra')
+
+        approved = ConfigurationItem.objects.create(
+            name='new-host', ci_class=ci_class, environment='prod',
+            department=department, discovery_source='discovery',
+        )
+        approved.refresh_from_db()
+        self.assertEqual(approved.lifecycle_status, 'active')
+        self.assertEqual(approved.onboarding_plan_id, plan.id)
+        self.assertEqual(OnboardingPlanItem.objects.get().created_ci_id, approved.id)
+
+        quarantined = ConfigurationItem.objects.create(
+            name='other-host', ci_class=ci_class, environment='prod',
+            department=department, discovery_source='discovery',
+        )
+        quarantined.refresh_from_db()
+        self.assertEqual(quarantined.lifecycle_status, 'pending')
+        self.assertIsNone(quarantined.onboarding_plan_id)
+
+    def test_discovery_marks_stale_instead_of_deleting(self):
+        connector = DiscoveryConnector.objects.create(
+            name='Zabbix sync', type=DiscoveryConnector.Type.ZABBIX, stale_after_runs=2,
+        )
+        ci = ConfigurationItem.objects.get(name='web-01')
+        ci.discovery_connector = connector
+        ci.save(update_fields=['discovery_connector'])
+
+        finish_run(start_run(connector), found=0, new=0, seen_ci_ids=[])
+        ci.refresh_from_db()
+        self.assertEqual((ci.missed_discovery_runs, ci.lifecycle_status), (1, 'active'))
+
+        finish_run(start_run(connector), found=0, new=0, seen_ci_ids=[])
+        ci.refresh_from_db()
+        self.assertEqual((ci.missed_discovery_runs, ci.lifecycle_status), (2, 'stale'))
+        self.assertTrue(ConfigurationItem.objects.filter(pk=ci.pk).exists())
+
+    def test_partial_webhook_is_saved_with_parse_status(self):
+        body = {'event_id': 1, 'host': 'web-01'}  # нет name
+        response = self.client.post(
+            '/api/events/zabbix/', body, content_type='application/json',
+            headers={'X-Webhook-Token': settings.WEBHOOK_TOKEN},
+        )
+        self.assertEqual(response.status_code, 202)
+
+        incoming = IncomingEvent.objects.get()
+        self.assertEqual(incoming.parse_status, 'partial')
+        self.assertIn('title', incoming.parse_missing)
+
+        event = Event.objects.get()
+        self.assertEqual(event.parse_status, 'partial')
+        self.assertIn('title', event.parse_missing)
+
+    def test_hint_is_selected_for_incident_card(self):
+        ci = ConfigurationItem.objects.get(name='web-01')
+        hint = Hint.objects.create(
+            match_ci_class=ci.ci_class, match_pattern='ping',
+            title='Проверить ping', steps='1. Проверить сеть', severity_hint='critical',
+        )
+        incident = Incident.objects.create(
+            title='Нет ответа', severity='critical', root_cause_ci=ci,
+            started_at=timezone.now(),
+        )
+        now = timezone.now()
+        Event.objects.create(
+            monitoring_system=MonitoringSystem.objects.get(system_type='zabbix'),
+            ci=ci, incident=incident, fingerprint='hint-1', title='Нет ответа на ping',
+            severity='critical', status='firing', event_time=now, last_seen_at=now,
+        )
+        self.assertEqual(list(hints_for_incident(incident)), [hint])

@@ -7,7 +7,7 @@ from django.db import transaction
 from api.models import (
     Department, Employee, CIClass, CIRelationshipType, ConfigurationItem,
     CIRelationship, BusinessService, ServiceCI, Incident, IncidentTimeline, IncidentService,
-    MonitoringSystem, Subscription
+    MonitoringSystem, Subscription, CIStatusRule
 )
 
 class Command(BaseCommand):
@@ -48,6 +48,28 @@ class Command(BaseCommand):
         class_net = CIClass.objects.create(code='network', name='Сеть')
         class_queue = CIClass.objects.create(code='queue', name='Очередь')
         class_cache = CIClass.objects.create(code='cache', name='Кэш')
+
+        self.stdout.write('Создание правил статуса CI...')
+        CIStatusRule.objects.create(
+            name='Ping упал, агент жив',
+            conditions=[
+                {'check_type': 'ping', 'state': 'down'},
+                {'check_type': 'agent', 'state': 'ok'},
+            ],
+            result_status='degraded',
+            priority=200,
+            description='Ресурс отвечает агенту, но не отвечает на ping: частичная деградация.',
+        )
+        CIStatusRule.objects.create(
+            name='Ping и агент упали',
+            conditions=[
+                {'check_type': 'ping', 'state': 'down'},
+                {'check_type': 'agent', 'state': 'down'},
+            ],
+            result_status='down',
+            priority=210,
+            description='Не отвечают ни ping, ни агент: ресурс недоступен.',
+        )
 
         rel_depends = CIRelationshipType.objects.create(code='depends_on', name='Зависит от', propagates_failure=True)
 

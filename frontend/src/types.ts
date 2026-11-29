@@ -4,6 +4,9 @@
 export type Environment = 'prod' | 'test'
 export type ResourceType = 'server' | 'database' | 'application' | 'network' | 'queue' | 'cache'
 export type ServiceStatus = 'ok' | 'degraded' | 'down'
+export type CIStatus = ServiceStatus | 'unknown'
+export type LifecycleStatus = 'active' | 'maintenance' | 'archived' | 'pending' | 'stale'
+export type ParseStatus = 'ok' | 'partial' | 'failed'
 export type Severity = 'critical' | 'warning' | 'info'
 export type IncidentStatus = 'open' | 'in_progress' | 'resolved'
 export type EventSource = 'zabbix' | 'prometheus'
@@ -35,6 +38,27 @@ export type Service = {
   availability: number // фактическая доступность за 30 дней, %
 }
 
+// Идентификатор ресурса в системе мониторинга
+export type CIIdentifier = {
+  id: number
+  ci_id: number
+  monitoring_system_id: number
+  id_type: string
+  value: string
+  created_at: string
+}
+
+// Проверка ресурса: ping, порт, http, агент...
+export type CICheck = {
+  id: number
+  ci_id: number
+  check_type: string
+  state: CIStatus
+  changed_at: string
+  message: string
+  last_value: Record<string, unknown>
+}
+
 // Ресурс — то, за чем следит мониторинг (сервер, база, приложение...)
 export type Resource = {
   id: number
@@ -46,6 +70,13 @@ export type Resource = {
   service_ids: number[] // каким сервисам нужен этот ресурс
   depends_on: number[] // от каких ресурсов он сам зависит
   runbook_url: string // инструкция: что делать при сбое
+  lifecycle_status: LifecycleStatus
+  current_status: CIStatus
+  status_updated_at: string | null
+  last_seen_at: string | null
+  missed_discovery_runs: number
+  identifiers: CIIdentifier[]
+  checks: CICheck[]
 }
 
 // Событие — один алерт, пришедший от Zabbix или Prometheus
@@ -54,9 +85,28 @@ export type MonitoringEvent = {
   incident_id: number
   source: EventSource
   resource_id: number
+  fingerprint: string
   title: string
   severity: Severity
+  status: 'firing' | 'resolved' | 'suppressed'
+  event_time: string
   received_at: string
+  resolved_at: string | null
+  parse_status: ParseStatus
+  parse_missing: string[]
+  is_flapping: boolean
+  suppressed_reason: string
+}
+
+// Подсказка по действиям на карточке инцидента
+export type Hint = {
+  id: number
+  match_ci_class_id: number | null
+  match_pattern: string
+  title: string
+  steps: string
+  severity_hint: Severity | ''
+  is_active: boolean
 }
 
 // Запись в истории инцидента
@@ -79,6 +129,7 @@ export type Incident = {
   started_at: string
   resolved_at: string | null
   history: IncidentHistoryItem[]
+  hints: Hint[]
 }
 
 // Роли пользователей системы (диаграмма вариантов использования)

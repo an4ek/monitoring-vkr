@@ -6,7 +6,7 @@ import type { TableProps } from 'antd'
 import { closeIncident, fetchIncident, fetchIncidentEvents, takeIncident } from '../api/incidents.ts'
 import { useAuth } from '../hooks/useAuth.ts'
 import { useCatalog } from '../hooks/useCatalog.ts'
-import { IncidentStatusTag, ServiceStatusTag, SeverityTag } from '../components/StatusTags.tsx'
+import { CIStatusTag, IncidentStatusTag, ParseStatusTag, ServiceStatusTag, SeverityTag } from '../components/StatusTags.tsx'
 import { formatDateTime, formatDuration, formatTime } from '../utils/format.ts'
 import { resourceTypeLabels, sourceLabels } from '../utils/labels.ts'
 import type { MonitoringEvent, Severity } from '../types.ts'
@@ -95,6 +95,29 @@ export default function IncidentDetailPage() {
           <Tag>Следствие</Tag>
         ),
     },
+    {
+      title: 'Разбор',
+      dataIndex: 'parse_status',
+      render: (status: MonitoringEvent['parse_status'], event) =>
+        status === 'ok' ? null : (
+          <Space orientation="vertical" size={0}>
+            <ParseStatusTag status={status} />
+            {event.parse_missing.length > 0 && (
+              <span className="hint">нет: {event.parse_missing.join(', ')}</span>
+            )}
+          </Space>
+        ),
+    },
+    {
+      title: 'Флаги',
+      key: 'flags',
+      render: (_, event) => (
+        <Space size={4} wrap>
+          {event.is_flapping && <Tag color="orange">Мигает</Tag>}
+          {event.status === 'suppressed' && <Tag>Подавлено ремонтом</Tag>}
+        </Space>
+      ),
+    },
   ]
 
   return (
@@ -146,8 +169,33 @@ export default function IncidentDetailPage() {
           type="error"
           showIcon
           title={`Первопричина: ${rootCause.name} — ${rootCause.description}`}
-          description={`${resourceTypeLabels[rootCause.type]}. Остальные события в инциденте — следствия этого сбоя.`}
+          description={
+            <Space orientation="vertical" size={2}>
+              <span>
+                {resourceTypeLabels[rootCause.type]}. Остальные события в инциденте — следствия этого сбоя.
+              </span>
+              <Space>
+                Состояние ресурса: <CIStatusTag status={rootCause.current_status} />
+              </Space>
+            </Space>
+          }
         />
+      )}
+
+      {data.hints.length > 0 && (
+        <Card title="Подсказки по действиям">
+          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+            {data.hints.map((hint) => (
+              <div key={hint.id}>
+                <Space>
+                  <strong>{hint.title}</strong>
+                  {hint.severity_hint && <SeverityTag severity={hint.severity_hint} />}
+                </Space>
+                <div style={{ whiteSpace: 'pre-line' }}>{hint.steps}</div>
+              </div>
+            ))}
+          </Space>
+        </Card>
       )}
 
       <Row gutter={[16, 16]}>

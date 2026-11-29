@@ -20,7 +20,7 @@ OPEN_STATUSES = [Incident.Status.OPEN, Incident.Status.IN_PROGRESS]
 STATUS_BY_RESULT = {
     'attached': IncomingEvent.Status.ATTACHED,
     'recovery': IncomingEvent.Status.RECOVERED,
-    'unknown_resource': IncomingEvent.Status.UNKNOWN_RESOURCE,
+    'unmatched': IncomingEvent.Status.UNMATCHED,
 }
 
 
@@ -270,7 +270,7 @@ def process(incoming):
 
         resource = ConfigurationItem.objects.filter(name=incoming.resource_name).first()
         if resource is None:
-            result = 'unknown_resource'
+            result = 'unmatched'
         elif incoming.kind == IncomingEvent.Kind.RECOVERY:
             _handle_recovery(incoming, resource)
             result = 'recovery'

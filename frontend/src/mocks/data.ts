@@ -36,7 +36,23 @@ export const services: Service[] = [
 
 const wiki = 'https://wiki.example.local/runbooks'
 
-export const resources: Resource[] = [
+const resourceDefaults: Pick<
+  Resource,
+  'lifecycle_status' | 'current_status' | 'status_updated_at' | 'last_seen_at' |
+  'missed_discovery_runs' | 'identifiers' | 'checks'
+> = {
+  lifecycle_status: 'active',
+  current_status: 'unknown',
+  status_updated_at: null,
+  last_seen_at: null,
+  missed_discovery_runs: 0,
+  identifiers: [],
+  checks: [],
+}
+
+type RawResource = Omit<Resource, keyof typeof resourceDefaults>
+
+const rawResources: RawResource[] = [
   { id: 1, name: 'sw-core-01', type: 'network', environment: 'prod', description: 'Центральный коммутатор', owner_id: 1, service_ids: [], depends_on: [], runbook_url: `${wiki}/switch` },
   { id: 2, name: 'lb-01', type: 'application', environment: 'prod', description: 'Балансировщик Nginx', owner_id: 1, service_ids: [1, 3], depends_on: [1], runbook_url: `${wiki}/nginx` },
   { id: 3, name: 'web-01', type: 'server', environment: 'prod', description: 'Веб-сервер сайта', owner_id: 1, service_ids: [1], depends_on: [1], runbook_url: `${wiki}/linux-server` },
@@ -55,7 +71,15 @@ export const resources: Resource[] = [
   { id: 16, name: 'db-02-test', type: 'database', environment: 'test', description: 'Тестовая копия базы CRM', owner_id: 4, service_ids: [2], depends_on: [], runbook_url: `${wiki}/postgresql` },
 ]
 
-export const incidents: Incident[] = [
+export const resources: Resource[] = rawResources.map((resource) => ({
+  ...resourceDefaults,
+  ...resource,
+}))
+
+const incidentDefaults: Pick<Incident, 'hints'> = { hints: [] }
+type RawIncident = Omit<Incident, 'hints'>
+
+const rawIncidents: RawIncident[] = [
   {
     id: 1,
     title: 'Недоступны CRM и личный кабинет',
@@ -132,7 +156,26 @@ export const incidents: Incident[] = [
   },
 ]
 
-export const events: MonitoringEvent[] = [
+export const incidents: Incident[] = rawIncidents.map((incident) => ({
+  ...incidentDefaults,
+  ...incident,
+}))
+
+const eventDefaults: Pick<
+  MonitoringEvent,
+  'status' | 'resolved_at' | 'parse_status' | 'parse_missing' | 'is_flapping' | 'suppressed_reason'
+> = {
+  status: 'firing',
+  resolved_at: null,
+  parse_status: 'ok',
+  parse_missing: [],
+  is_flapping: false,
+  suppressed_reason: '',
+}
+
+type RawEvent = Omit<MonitoringEvent, keyof typeof eventDefaults | 'event_time' | 'fingerprint'>
+
+const rawEvents: RawEvent[] = [
   { id: 1, incident_id: 1, source: 'zabbix', resource_id: 8, title: 'PostgreSQL: нет ответа на порту 5432', severity: 'critical', received_at: '2026-10-22T09:14:05+07:00' },
   { id: 2, incident_id: 1, source: 'prometheus', resource_id: 5, title: 'Доля ошибок 5xx выше 20%', severity: 'critical', received_at: '2026-10-22T09:14:40+07:00' },
   { id: 3, incident_id: 1, source: 'prometheus', resource_id: 6, title: 'Время ответа выше 3 секунд', severity: 'warning', received_at: '2026-10-22T09:15:10+07:00' },
@@ -145,3 +188,10 @@ export const events: MonitoringEvent[] = [
   { id: 10, incident_id: 3, source: 'prometheus', resource_id: 5, title: 'Цель мониторинга недоступна', severity: 'critical', received_at: '2026-10-20T13:03:20+07:00' },
   { id: 11, incident_id: 4, source: 'zabbix', resource_id: 11, title: 'Загрузка процессора выше 90% дольше 10 минут', severity: 'warning', received_at: '2026-10-19T10:15:00+07:00' },
 ]
+
+export const events: MonitoringEvent[] = rawEvents.map((event) => ({
+  ...eventDefaults,
+  ...event,
+  event_time: event.received_at,
+  fingerprint: `mock-${event.id}`,
+}))
