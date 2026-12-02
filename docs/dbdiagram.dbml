@@ -1,0 +1,986 @@
+// Структура базы данных проекта monitoring-vkr.
+// Источник: живая база TimescaleDB (PostgreSQL 16) после всех миграций.
+// Импорт: https://dbdiagram.io/d -> New diagram -> Import -> DBML.
+
+Project monitoring_vkr {
+  database_type: 'PostgreSQL'
+  Note: 'CMDB и конвейер мониторинга. TimescaleDB hypertables: api_cicheckhistory, api_eventtransition, processing_eventstream.'
+}
+
+Table accounts_profile {
+  id bigint [pk]
+  role varchar(20) [not null]
+  person_id bigint
+  user_id integer [not null]
+
+  indexes {
+    (person_id) [unique]
+    (user_id) [unique]
+  }
+  Note: 'Профиль пользователя: роль администратора, инженера, руководителя.'
+}
+
+Table api_bulkoperation {
+  id bigint [pk]
+  title varchar(200) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  completed_at timestamptz
+  error text [not null]
+  created_by_id integer
+  plan_id bigint
+
+  indexes {
+    (created_by_id)
+    (plan_id)
+  }
+  Note: 'Массовая операция импорта/изменения ресурсов.'
+}
+
+Table api_bulkoperationitem {
+  id bigint [pk]
+  target_name varchar(200) [not null]
+  expected_ip inet
+  payload jsonb [not null]
+  status varchar(20) [not null]
+  error text [not null]
+  created_at timestamptz [not null]
+  ci_id bigint
+  ci_class_id bigint
+  operation_id bigint [not null]
+
+  indexes {
+    (ci_class_id)
+    (ci_id)
+    (operation_id)
+  }
+  Note: 'Строка массовой операции; ci_id может быть пустым до привязки.'
+}
+
+Table api_businessservice {
+  id bigint [pk]
+  name varchar(200) [not null]
+  service_type varchar(20) [not null]
+  slo_target numeric(6,3) [not null]
+  current_status varchar(20) [not null]
+  status_updated_at timestamptz
+  is_public boolean [not null]
+  created_at timestamptz [not null]
+  criticality smallint [not null]
+  department_id bigint [not null]
+  owner_id bigint [not null]
+  description varchar(300) [not null]
+
+  indexes {
+    (department_id)
+    (owner_id)
+  }
+  Note: 'ИТ-сервис: SLO, критичность, текущий статус из графа ресурсов.'
+}
+
+Table api_cicheck {
+  id bigint [pk]
+  check_type varchar(20) [not null]
+  state varchar(10) [not null]
+  changed_at timestamptz [not null]
+  message text [not null]
+  last_value jsonb [not null]
+  ci_id bigint [not null]
+  monitoring_system_id bigint
+
+  indexes {
+    (ci_id, check_type) [unique]
+    (ci_id)
+    (monitoring_system_id)
+  }
+  Note: 'Текущее состояние проверки ресурса (ping, port, http, agent, metric).'
+}
+
+Table api_cicheckhistory {
+  check_type varchar(20) [not null]
+  state varchar(10) [not null]
+  changed_at timestamptz [not null]
+  message text [not null]
+  ci_id bigint [not null]
+  monitoring_system_id bigint
+
+  indexes {
+    (ci_id, check_type, changed_at) [pk]
+    (ci_id, changed_at)
+    (changed_at)
+    (ci_id)
+    (monitoring_system_id)
+  }
+  Note: 'История смен состояний проверок. Hypertable TimescaleDB по changed_at.'
+}
+
+Table api_ciclass {
+  id bigint [pk]
+  code varchar(50) [not null]
+  name varchar(100) [not null]
+  attribute_schema jsonb
+
+  indexes {
+    (code) [unique]
+  }
+  Note: 'Класс ресурса (сервер, БД, приложение...), задает схему атрибутов.'
+}
+
+Table api_ciidentifier {
+  id bigint [pk]
+  id_type varchar(20) [not null]
+  value varchar(300) [not null]
+  created_at timestamptz [not null]
+  ci_id bigint [not null]
+  monitoring_system_id bigint [not null]
+
+  indexes {
+    (monitoring_system_id, id_type, value) [unique]
+    (id_type, value)
+    (ci_id)
+    (monitoring_system_id)
+  }
+  Note: 'Идентификатор ресурса в системе мониторинга. Уникален по (система, тип, значение).'
+}
+
+Table api_cirelationship {
+  id bigint [pk]
+  relationship_type_id bigint [not null]
+  source_ci_id bigint [not null]
+  target_ci_id bigint [not null]
+
+  indexes {
+    (source_ci_id, target_ci_id, relationship_type_id) [unique]
+    (relationship_type_id)
+    (source_ci_id)
+    (target_ci_id)
+  }
+  Note: 'Зависимость между ресурсами (например, app зависит от db).'
+}
+
+Table api_cirelationshiptype {
+  id bigint [pk]
+  code varchar(50) [not null]
+  name varchar(100) [not null]
+  propagates_failure boolean [not null]
+
+  indexes {
+    (code) [unique]
+  }
+  Note: 'Тип зависимости и признак передачи сбоя.'
+}
+
+Table api_cistability {
+  id bigint [pk]
+  window_minutes integer [not null]
+  window_start timestamptz
+  window_end timestamptz
+  flap_count integer [not null]
+  is_flapping boolean [not null]
+  updated_at timestamptz [not null]
+  ci_id bigint [not null]
+
+  indexes {
+    (ci_id, window_minutes) [unique]
+    (ci_id)
+  }
+  Note: 'Мигание источника: число переходов за окно и флаг is_flapping.'
+}
+
+Table api_cistatusrule {
+  id bigint [pk]
+  name varchar(150) [not null]
+  conditions jsonb [not null]
+  result_status varchar(10) [not null]
+  priority integer [not null]
+  is_active boolean [not null]
+  description text [not null]
+  ci_class_id bigint
+
+  indexes {
+    (ci_class_id)
+  }
+  Note: 'Правило вывода current_status из набора проверок; conditions — JSON.'
+}
+
+Table api_configurationitem {
+  id bigint [pk]
+  name varchar(200) [not null]
+  environment varchar(10) [not null]
+  lifecycle_status varchar(20) [not null]
+  ip_address inet
+  runbook_url varchar(500) [not null]
+  attributes jsonb [not null]
+  discovery_source varchar(20) [not null]
+  created_at timestamptz [not null]
+  criticality smallint [not null]
+  ci_class_id bigint [not null]
+  department_id bigint [not null]
+  owner_id bigint
+  location_id bigint
+  zone_id bigint
+  current_status varchar(10) [not null, default: 'unknown']
+  last_seen_at timestamptz
+  missed_discovery_runs integer [not null, default: 0]
+  status_updated_at timestamptz
+  discovery_connector_id bigint
+  onboarding_plan_id bigint
+
+  indexes {
+    (name, environment) [unique]
+    (ci_class_id)
+    (department_id)
+    (discovery_connector_id)
+    (location_id)
+    (onboarding_plan_id)
+    (owner_id)
+    (zone_id)
+  }
+  Note: 'Ресурс CMDB. current_status вычисляется из проверок, lifecycle_status — active/maintenance/archived/pending/stale.'
+}
+
+Table api_department {
+  id bigint [pk]
+  name varchar(200) [not null]
+  code varchar(50) [not null]
+  ldap_dn varchar(500) [not null]
+  is_active boolean [not null]
+  parent_id bigint
+
+  indexes {
+    (code) [unique]
+    (parent_id)
+  }
+  Note: 'Подразделение организации; иерархия через parent_id.'
+}
+
+Table api_discoveryconnector {
+  id bigint [pk]
+  name varchar(150) [not null]
+  type varchar(30) [not null]
+  base_url varchar(300) [not null]
+  secret_ref varchar(200) [not null]
+  schedule varchar(20) [not null]
+  last_run_at timestamptz
+  is_active boolean [not null]
+  stale_after_runs integer [not null]
+  config jsonb [not null]
+  created_at timestamptz [not null]
+
+  indexes {
+    (name, type) [unique]
+  }
+  Note: 'Коннектор discovery: тип, адрес, расписание, last_run_at.'
+}
+
+Table api_discoveryrun {
+  id bigint [pk]
+  started_at timestamptz [not null]
+  finished_at timestamptz
+  status varchar(20) [not null]
+  found_count integer [not null]
+  new_count integer [not null]
+  disappeared_count integer [not null]
+  error text [not null]
+  details jsonb [not null]
+  connector_id bigint [not null]
+
+  indexes {
+    (connector_id, started_at)
+    (connector_id)
+  }
+  Note: 'История запусков discovery: найдено, новых, исчезло.'
+}
+
+Table api_employee {
+  id bigint [pk]
+  ldap_guid uuid
+  login varchar(100) [not null]
+  full_name varchar(200) [not null]
+  email varchar(254) [not null]
+  phone varchar(30) [not null]
+  is_active boolean [not null]
+  mattermost varchar(100) [not null]
+  department_id bigint [not null]
+  manager_id bigint
+  user_id integer
+
+  indexes {
+    (email) [unique]
+    (ldap_guid) [unique]
+    (login) [unique]
+    (user_id) [unique]
+    (department_id)
+    (manager_id)
+  }
+  Note: 'Сотрудник: ответственный за сервисы и ресурсы, получатель оповещений.'
+}
+
+Table api_event {
+  id bigint [pk]
+  fingerprint varchar(64) [not null]
+  title varchar(500) [not null]
+  severity varchar(10) [not null]
+  status varchar(10) [not null]
+  labels jsonb
+  event_time timestamptz [not null]
+  last_seen_at timestamptz [not null]
+  resolved_at timestamptz
+  dedup_count integer [not null]
+  received_at timestamptz [not null]
+  raw_payload jsonb
+  ci_id bigint
+  incident_id bigint
+  monitoring_system_id bigint [not null]
+  is_flapping boolean [not null, default: false]
+  parse_missing jsonb [not null, default: '[]']
+  parse_status varchar(10) [not null, default: 'ok']
+  suppressed_reason varchar(20) [not null, default: '']
+
+  indexes {
+    (ci_id)
+    (incident_id)
+    (monitoring_system_id)
+  }
+  Note: 'Событие мониторинга с дедупликацией по fingerprint; parse_status — качество разбора.'
+}
+
+Table api_eventtransition {
+  from_status varchar(15) [not null]
+  to_status varchar(15) [not null]
+  at timestamptz [not null]
+  ci_id bigint
+  event_id bigint [not null]
+  monitoring_system_id bigint
+
+  indexes {
+    (event_id, at) [pk]
+    (ci_id, at)
+    (at)
+    (ci_id)
+    (event_id)
+    (monitoring_system_id)
+  }
+  Note: 'Переходы статусов события firing/resolved. Hypertable TimescaleDB по at.'
+}
+
+Table api_hint {
+  id bigint [pk]
+  match_pattern varchar(300) [not null]
+  title varchar(200) [not null]
+  steps text [not null]
+  severity_hint varchar(10) [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+  match_ci_class_id bigint
+
+  indexes {
+    (match_ci_class_id)
+  }
+  Note: 'Подсказка по действиям на карточке инцидента: класс CI + regex по тексту.'
+}
+
+Table api_incident {
+  id bigint [pk]
+  number varchar(20) [not null]
+  title varchar(500) [not null]
+  status varchar(15) [not null]
+  severity varchar(10) [not null]
+  events_count integer [not null]
+  started_at timestamptz [not null]
+  acknowledged_at timestamptz
+  resolved_at timestamptz
+  resolution_note text [not null]
+  assignee_id bigint
+  closed_by_id bigint
+  responsible_id bigint
+  root_cause_ci_id bigint
+  zone_id bigint
+  assigned_group_id bigint
+
+  indexes {
+    (number) [unique]
+    (assigned_group_id)
+    (assignee_id)
+    (closed_by_id)
+    (responsible_id)
+    (root_cause_ci_id)
+    (zone_id)
+  }
+  Note: 'Инцидент: первопричина, пострадавшие сервисы, ответственные.'
+}
+
+Table api_incidentnotifystate {
+  id bigint [pk]
+  service_ids jsonb [not null]
+  incident_id bigint [not null]
+  root_cause_id bigint
+
+  indexes {
+    (incident_id) [unique]
+    (root_cause_id)
+  }
+  Note: 'Служебное состояние рассылки оповещений по инциденту.'
+}
+
+Table api_incidentservice {
+  id bigint [pk]
+  impact_level varchar(10) [not null]
+  incident_id bigint [not null]
+  service_id bigint [not null]
+
+  indexes {
+    (incident_id, service_id) [unique]
+    (incident_id)
+    (service_id)
+  }
+  Note: 'Пострадавший сервис инцидента и уровень влияния.'
+}
+
+Table api_incidenttimeline {
+  id bigint [pk]
+  entry_type varchar(25) [not null]
+  text text [not null]
+  created_at timestamptz [not null]
+  actor_id integer
+  incident_id bigint [not null]
+
+  indexes {
+    (actor_id)
+    (incident_id)
+  }
+  Note: 'История действий и автоматических записей по инциденту.'
+}
+
+Table api_location {
+  id bigint [pk]
+  name varchar(200) [not null]
+  code varchar(50) [not null]
+  location_type varchar(30) [not null]
+  is_active boolean [not null]
+  parent_id bigint
+
+  indexes {
+    (code) [unique]
+    (parent_id)
+  }
+  Note: 'Площадка/локация; иерархия через parent_id.'
+}
+
+Table api_maintenancewindow {
+  id bigint [pk]
+  title varchar(200) [not null]
+  description text [not null]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  source varchar(20) [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+  created_by_id integer
+  monitoring_system_id bigint
+
+  indexes {
+    (starts_at, ends_at)
+    (created_by_id)
+    (monitoring_system_id)
+  }
+  Note: 'Ремонтное окно: события внутри подавляются и не открывают инцидент.'
+}
+
+Table api_maintenancewindowscope {
+  id bigint [pk]
+  ci_id bigint
+  ci_class_id bigint
+  service_id bigint
+  window_id bigint [not null]
+  zone_id bigint
+
+  indexes {
+    (ci_class_id)
+    (ci_id)
+    (service_id)
+    (window_id)
+    (zone_id)
+  }
+  Note: 'Область ремонтного окна: ресурс, сервис, зона или класс CI.'
+}
+
+Table api_monitoringsystem {
+  id bigint [pk]
+  name varchar(100) [not null]
+  system_type varchar(30) [not null]
+  base_url varchar(300) [not null]
+  ingest_method varchar(10) [not null]
+  webhook_secret_hash varchar(128) [not null]
+  last_event_at timestamptz
+  is_active boolean [not null]
+  payload_mapping jsonb [not null]
+
+  indexes {
+    (name) [unique]
+  }
+  Note: 'Система мониторинга (Zabbix, Prometheus...), payload_mapping для вебхука.'
+}
+
+Table api_notification {
+  id bigint [pk]
+  address varchar(200) [not null]
+  channel varchar(20) [not null]
+  kind varchar(10) [not null]
+  subject varchar(300) [not null]
+  text text [not null]
+  status varchar(10) [not null]
+  attempts smallint [not null]
+  error text [not null]
+  created_at timestamptz [not null]
+  incident_id bigint
+  person_id bigint
+
+  indexes {
+    (incident_id)
+    (person_id)
+  }
+  Note: 'Очередь и результат оповещений (Mattermost, email).'
+}
+
+Table api_onboardingplan {
+  id bigint [pk]
+  title varchar(200) [not null]
+  description text [not null]
+  window_start timestamptz [not null]
+  window_end timestamptz [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  approved_by_id integer
+  created_by_id integer
+
+  indexes {
+    (status, window_start, window_end)
+    (approved_by_id)
+    (created_by_id)
+  }
+  Note: 'Утвержденный план внедрения ресурсов с окном действия.'
+}
+
+Table api_onboardingplanitem {
+  id bigint [pk]
+  expected_name varchar(200) [not null]
+  expected_ip inet
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  ci_class_id bigint
+  created_ci_id bigint
+  plan_id bigint [not null]
+
+  indexes {
+    (plan_id, expected_name) [unique]
+    (ci_class_id)
+    (created_ci_id)
+    (plan_id)
+  }
+  Note: 'Ожидаемый ресурс плана: имя, IP, класс.'
+}
+
+Table api_resourcestate {
+  id bigint [pk]
+  is_failing boolean [not null]
+  severity varchar(20) [not null]
+  since timestamptz
+  resource_id bigint [not null]
+
+  indexes {
+    (resource_id) [unique]
+  }
+  Note: 'Устаревшее состояние ресурса; оставлено для совместимости.'
+}
+
+Table api_responsibilityzone {
+  id bigint [pk]
+  code varchar(50) [not null]
+  name varchar(150) [not null]
+  is_active boolean [not null]
+  department_id bigint [not null]
+  location_id bigint
+  support_group_id bigint [not null]
+
+  indexes {
+    (code) [unique]
+    (department_id)
+    (location_id)
+    (support_group_id)
+  }
+  Note: 'Зона ответственности: подразделение, локация, группа поддержки.'
+}
+
+Table api_serviceavailability {
+  id bigint [pk]
+  period_start timestamptz [not null]
+  period_end timestamptz [not null]
+  uptime_seconds integer [not null]
+  downtime_seconds integer [not null]
+  maintenance_seconds integer [not null]
+  updated_at timestamptz [not null]
+  service_id bigint [not null]
+
+  indexes {
+    (service_id, period_start, period_end) [unique]
+    (service_id)
+  }
+  Note: 'Доступность сервиса за период с честными maintenance_seconds.'
+}
+
+Table api_serviceci {
+  id bigint [pk]
+  ci_role varchar(20) [not null]
+  ci_id bigint [not null]
+  service_id bigint [not null]
+
+  indexes {
+    (service_id, ci_id) [unique]
+    (ci_id)
+    (service_id)
+  }
+  Note: 'Связь сервиса и ресурса с ролью ресурса.'
+}
+
+Table api_subscription {
+  id bigint [pk]
+  created_at timestamptz [not null]
+  person_id bigint [not null]
+  service_id bigint [not null]
+
+  indexes {
+    (person_id, service_id) [unique]
+    (person_id)
+    (service_id)
+  }
+  Note: 'Подписка сотрудника на оповещения по сервису.'
+}
+
+Table api_supportgroup {
+  id bigint [pk]
+  code varchar(50) [not null]
+  name varchar(150) [not null]
+  is_active boolean [not null]
+
+  indexes {
+    (code) [unique]
+  }
+  Note: 'Группа поддержки (линия).'
+}
+
+Table api_supportgroupmember {
+  id bigint [pk]
+  member_role varchar(20) [not null]
+  employee_id bigint [not null]
+  support_group_id bigint [not null]
+
+  indexes {
+    (support_group_id, employee_id) [unique]
+    (employee_id)
+    (support_group_id)
+  }
+  Note: 'Участник группы поддержки.'
+}
+
+Table api_unmatchedevent {
+  id bigint [pk]
+  incoming_event_id bigint
+  id_type varchar(20) [not null]
+  id_value varchar(300) [not null]
+  resource_name varchar(200) [not null]
+  kind varchar(20) [not null]
+  title varchar(300) [not null]
+  severity varchar(20) [not null]
+  payload jsonb [not null]
+  received_at timestamptz [not null]
+  status varchar(10) [not null]
+  resolved_at timestamptz
+  resolution_note text [not null]
+  ci_id bigint
+  monitoring_system_id bigint
+  resolved_by_id integer
+
+  indexes {
+    (incoming_event_id) [unique]
+    (status, received_at)
+    (ci_id)
+    (monitoring_system_id)
+    (resolved_by_id)
+  }
+  Note: 'Очередь ручной привязки: события, для которых не найден CI.'
+}
+
+Table auth_user {
+  id integer [pk]
+  password varchar(128) [not null]
+  last_login timestamptz
+  is_superuser boolean [not null]
+  username varchar(150) [not null]
+  first_name varchar(150) [not null]
+  last_name varchar(150) [not null]
+  email varchar(254) [not null]
+  is_staff boolean [not null]
+  is_active boolean [not null]
+  date_joined timestamptz [not null]
+
+  indexes {
+    (username) [unique]
+  }
+  Note: 'Пользователь Django: вход в систему и роли.'
+}
+
+Table processing_eventarchive {
+  archive_id bigint [pk]
+  stream_id bigint [not null]
+  incoming_id bigint [not null]
+  source varchar(20) [not null]
+  external_id varchar(200) [not null]
+  kind varchar(20) [not null]
+  resource_name varchar(200) [not null]
+  title varchar(300) [not null]
+  severity varchar(20) [not null]
+  received_at timestamptz [not null]
+  payload jsonb [not null, default: '{}']
+  result varchar(20)
+  error text [not null, default: '']
+  archived_at timestamptz [not null]
+  identifier_type varchar(20) [not null, default: 'hostname']
+  identifier_value varchar(300) [not null, default: '']
+  parse_status varchar(10) [not null, default: 'ok']
+  parse_missing jsonb [not null, default: '[]']
+
+  indexes {
+    (incoming_id)
+    (received_at)
+  }
+  Note: 'Архив обработанных событий и результата конвейера.'
+}
+
+Table processing_eventcache {
+  cache_id bigint [pk]
+  stream_id bigint [not null]
+  incoming_id bigint [not null]
+  source varchar(20) [not null]
+  external_id varchar(200) [not null]
+  kind varchar(20) [not null]
+  resource_name varchar(200) [not null]
+  title varchar(300) [not null]
+  severity varchar(20) [not null]
+  received_at timestamptz [not null]
+  payload jsonb [not null, default: '{}']
+  ci_id bigint
+  state varchar(20) [not null, default: 'ready']
+  result varchar(20)
+  error text [not null, default: '']
+  created_at timestamptz [not null]
+  identifier_type varchar(20) [not null, default: 'hostname']
+  identifier_value varchar(300) [not null, default: '']
+  parse_status varchar(10) [not null, default: 'ok']
+  parse_missing jsonb [not null, default: '[]']
+
+  indexes {
+    (stream_id) [unique]
+    (received_at, stream_id)
+  }
+  Note: 'Кэш разобранных событий перед переносом в CMDB.'
+}
+
+Table processing_eventstream {
+  stream_id bigint [not null]
+  incoming_id bigint [not null]
+  source varchar(20) [not null]
+  external_id varchar(200) [not null]
+  kind varchar(20) [not null]
+  resource_name varchar(200) [not null]
+  title varchar(300) [not null]
+  severity varchar(20) [not null]
+  received_at timestamptz [not null]
+  payload jsonb [not null, default: '{}']
+  ingested_at timestamptz [not null]
+  identifier_type varchar(20) [not null, default: 'hostname']
+  identifier_value varchar(300) [not null, default: '']
+  parse_status varchar(10) [not null, default: 'ok']
+  parse_missing jsonb [not null, default: '[]']
+
+  indexes {
+    (stream_id, received_at) [pk]
+    (incoming_id)
+    (received_at)
+    (stream_id)
+    (received_at, stream_id)
+  }
+  Note: 'Поток событий. Hypertable TimescaleDB по received_at.'
+}
+
+Table processing_incomingevent {
+  id bigint [pk]
+  source varchar(20) [not null]
+  external_id varchar(200) [not null]
+  kind varchar(20) [not null]
+  resource_name varchar(200) [not null]
+  title varchar(300) [not null]
+  severity varchar(20) [not null]
+  received_at timestamptz [not null]
+  status varchar(20) [not null]
+  payload jsonb [not null]
+  error text [not null]
+  processed_at timestamptz
+  attempts integer [not null, default: 0]
+  enqueued_at timestamptz
+  identifier_type varchar(20) [not null, default: 'hostname']
+  identifier_value varchar(300) [not null, default: '']
+  parse_missing jsonb [not null, default: '[]']
+  parse_status varchar(10) [not null, default: 'ok']
+
+  indexes {
+    (source, external_id, kind) [unique]
+    (status, received_at)
+    (received_at, id)
+    (enqueued_at)
+  }
+  Note: 'Landing-таблица вебхуков: первая точка приема события.'
+}
+
+Ref: accounts_profile.person_id > api_employee.id
+Ref: accounts_profile.user_id > auth_user.id
+Ref: api_bulkoperation.created_by_id > auth_user.id
+Ref: api_bulkoperation.plan_id > api_onboardingplan.id
+Ref: api_bulkoperationitem.ci_id > api_configurationitem.id
+Ref: api_bulkoperationitem.operation_id > api_bulkoperation.id
+Ref: api_bulkoperationitem.ci_class_id > api_ciclass.id
+Ref: api_businessservice.department_id > api_department.id
+Ref: api_businessservice.owner_id > api_employee.id
+Ref: api_cicheck.ci_id > api_configurationitem.id
+Ref: api_cicheck.monitoring_system_id > api_monitoringsystem.id
+Ref: api_cicheckhistory.ci_id > api_configurationitem.id
+Ref: api_cicheckhistory.monitoring_system_id > api_monitoringsystem.id
+Ref: api_ciidentifier.ci_id > api_configurationitem.id
+Ref: api_ciidentifier.monitoring_system_id > api_monitoringsystem.id
+Ref: api_cirelationship.relationship_type_id > api_cirelationshiptype.id
+Ref: api_cirelationship.source_ci_id > api_configurationitem.id
+Ref: api_cirelationship.target_ci_id > api_configurationitem.id
+Ref: api_cistability.ci_id > api_configurationitem.id
+Ref: api_cistatusrule.ci_class_id > api_ciclass.id
+Ref: api_configurationitem.department_id > api_department.id
+Ref: api_configurationitem.discovery_connector_id > api_discoveryconnector.id
+Ref: api_configurationitem.onboarding_plan_id > api_onboardingplan.id
+Ref: api_configurationitem.zone_id > api_responsibilityzone.id
+Ref: api_configurationitem.ci_class_id > api_ciclass.id
+Ref: api_configurationitem.location_id > api_location.id
+Ref: api_configurationitem.owner_id > api_employee.id
+Ref: api_department.parent_id > api_department.id
+Ref: api_discoveryrun.connector_id > api_discoveryconnector.id
+Ref: api_employee.department_id > api_department.id
+Ref: api_employee.manager_id > api_employee.id
+Ref: api_employee.user_id > auth_user.id
+Ref: api_event.ci_id > api_configurationitem.id
+Ref: api_event.incident_id > api_incident.id
+Ref: api_event.monitoring_system_id > api_monitoringsystem.id
+Ref: api_eventtransition.ci_id > api_configurationitem.id
+Ref: api_eventtransition.event_id > api_event.id
+Ref: api_eventtransition.monitoring_system_id > api_monitoringsystem.id
+Ref: api_hint.match_ci_class_id > api_ciclass.id
+Ref: api_incident.assigned_group_id > api_supportgroup.id
+Ref: api_incident.assignee_id > api_employee.id
+Ref: api_incident.closed_by_id > api_employee.id
+Ref: api_incident.responsible_id > api_employee.id
+Ref: api_incident.root_cause_ci_id > api_configurationitem.id
+Ref: api_incident.zone_id > api_responsibilityzone.id
+Ref: api_incidentnotifystate.root_cause_id > api_configurationitem.id
+Ref: api_incidentnotifystate.incident_id > api_incident.id
+Ref: api_incidentservice.incident_id > api_incident.id
+Ref: api_incidentservice.service_id > api_businessservice.id
+Ref: api_incidenttimeline.actor_id > auth_user.id
+Ref: api_incidenttimeline.incident_id > api_incident.id
+Ref: api_location.parent_id > api_location.id
+Ref: api_maintenancewindow.monitoring_system_id > api_monitoringsystem.id
+Ref: api_maintenancewindow.created_by_id > auth_user.id
+Ref: api_maintenancewindowscope.ci_class_id > api_ciclass.id
+Ref: api_maintenancewindowscope.ci_id > api_configurationitem.id
+Ref: api_maintenancewindowscope.service_id > api_businessservice.id
+Ref: api_maintenancewindowscope.window_id > api_maintenancewindow.id
+Ref: api_maintenancewindowscope.zone_id > api_responsibilityzone.id
+Ref: api_notification.incident_id > api_incident.id
+Ref: api_notification.person_id > api_employee.id
+Ref: api_onboardingplan.approved_by_id > auth_user.id
+Ref: api_onboardingplan.created_by_id > auth_user.id
+Ref: api_onboardingplanitem.created_ci_id > api_configurationitem.id
+Ref: api_onboardingplanitem.plan_id > api_onboardingplan.id
+Ref: api_onboardingplanitem.ci_class_id > api_ciclass.id
+Ref: api_resourcestate.resource_id > api_configurationitem.id
+Ref: api_responsibilityzone.department_id > api_department.id
+Ref: api_responsibilityzone.support_group_id > api_supportgroup.id
+Ref: api_responsibilityzone.location_id > api_location.id
+Ref: api_serviceavailability.service_id > api_businessservice.id
+Ref: api_serviceci.ci_id > api_configurationitem.id
+Ref: api_serviceci.service_id > api_businessservice.id
+Ref: api_subscription.person_id > api_employee.id
+Ref: api_subscription.service_id > api_businessservice.id
+Ref: api_supportgroupmember.support_group_id > api_supportgroup.id
+Ref: api_supportgroupmember.employee_id > api_employee.id
+Ref: api_unmatchedevent.ci_id > api_configurationitem.id
+Ref: api_unmatchedevent.monitoring_system_id > api_monitoringsystem.id
+Ref: api_unmatchedevent.resolved_by_id > auth_user.id
+
+TableGroup "Доступ" {
+  auth_user
+  accounts_profile
+}
+
+TableGroup "Каталог CMDB" {
+  api_department
+  api_employee
+  api_location
+  api_supportgroup
+  api_supportgroupmember
+  api_responsibilityzone
+  api_ciclass
+  api_configurationitem
+  api_ciidentifier
+  api_cirelationshiptype
+  api_cirelationship
+  api_businessservice
+  api_serviceci
+  api_subscription
+  api_resourcestate
+}
+
+TableGroup "Мониторинг и инциденты" {
+  api_monitoringsystem
+  api_event
+  api_eventtransition
+  api_incident
+  api_incidenttimeline
+  api_incidentservice
+  api_incidentnotifystate
+  api_notification
+}
+
+TableGroup "Состояние и надежность" {
+  api_cicheck
+  api_cicheckhistory
+  api_cistatusrule
+  api_cistability
+  api_serviceavailability
+  api_maintenancewindow
+  api_maintenancewindowscope
+  api_hint
+}
+
+TableGroup "Внедрение и discovery" {
+  api_onboardingplan
+  api_onboardingplanitem
+  api_bulkoperation
+  api_bulkoperationitem
+  api_discoveryconnector
+  api_discoveryrun
+  api_unmatchedevent
+}
+
+TableGroup "Конвейер обработки" {
+  processing_incomingevent
+  processing_eventstream
+  processing_eventcache
+  processing_eventarchive
+}
