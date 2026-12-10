@@ -83,7 +83,6 @@ export default function ReportsPage() {
       .sort((a, b) => a.availability - b.availability)
   }, [catalog.services, days, incidents.data])
 
-  const below = rows.filter((row) => row.availability < row.service.slo_target)
   const incidentCount = new Set(rows.flatMap((row) => row.incidents.map((item) => item.id))).size
   const downtime = rows.reduce((sum, row) => sum + row.downtimeMinutes, 0)
 
@@ -99,15 +98,7 @@ export default function ReportsPage() {
     },
     {
       title: 'Доступность',
-      render: (_, row) => (
-        <span style={{ color: row.availability < row.service.slo_target ? '#c62828' : undefined }}>
-          {formatPercent(row.availability)}
-        </span>
-      ),
-    },
-    {
-      title: 'Цель',
-      render: (_, row) => formatPercent(row.service.slo_target),
+      render: (_, row) => formatPercent(row.availability),
     },
     {
       title: 'Что случилось',
@@ -126,7 +117,7 @@ export default function ReportsPage() {
     <>
       <h1>Отчёт о доступности</h1>
       <p className="hint">
-        За выбранные дни доступность считается по времени инцидентов. Сначала идут сервисы, которые сильнее всего не дотянули до цели.
+        За выбранные дни доступность считается по времени инцидентов. Сначала идут сервисы с самым большим простоем.
       </p>
       <Segmented<PeriodDays>
         value={days}
@@ -135,22 +126,16 @@ export default function ReportsPage() {
         style={{ marginTop: 12 }}
       />
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} md={8}>
+        <Col xs={24} md={12}>
           <Card>
             <div className="hint">Инцидентов за период</div>
             <div style={{ fontSize: 28 }}>{incidentCount}</div>
           </Card>
         </Col>
-        <Col xs={24} md={8}>
+        <Col xs={24} md={12}>
           <Card>
             <div className="hint">Простой сервисов</div>
             <div style={{ fontSize: 28 }}>{downtime === 0 ? 'не было' : formatMinutes(downtime)}</div>
-          </Card>
-        </Col>
-        <Col xs={24} md={8}>
-          <Card>
-            <div className="hint">Сервисов ниже цели</div>
-            <div style={{ fontSize: 28, color: below.length > 0 ? '#c62828' : undefined }}>{below.length}</div>
           </Card>
         </Col>
       </Row>
