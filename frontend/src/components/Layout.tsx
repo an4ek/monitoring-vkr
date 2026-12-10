@@ -14,6 +14,7 @@ const menu: { to: string; label: string; hint: string; roles: Role[] }[] = [
   { to: '/catalog', label: 'Каталог', hint: 'Ресурсы, связи и ответственные', roles: ['admin', 'engineer', 'manager'] },
   { to: '/subscriptions', label: 'Подписки', hint: 'О каких сервисах писать', roles: ['engineer', 'manager', 'subscriber'] },
   { to: '/reports', label: 'Отчёт', hint: 'Доступность за выбранный период', roles: ['manager'] },
+  { to: '/admin-panel', label: 'Администрирование', hint: 'Каталог, пользователи и источники', roles: ['admin'] },
 ]
 
 // Общий каркас всех страниц: меню слева, шапка сверху,
@@ -56,14 +57,6 @@ export default function Layout() {
               <Tooltip title={item.hint}>{item.label}</Tooltip>
             </NavLink>
           ))}
-          {/* Администратор управляет пользователями, ролями и каталогом в админке Django */}
-          {me?.role === 'admin' && (
-            <Tooltip title="Пользователи и роли">
-              <a className="sidebar__link" href="/admin/" target="_blank" rel="noreferrer">
-                Администрирование ↗
-              </a>
-            </Tooltip>
-          )}
         </nav>
       </aside>
 

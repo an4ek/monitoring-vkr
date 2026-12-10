@@ -8,6 +8,7 @@ import ServicesPage from './pages/ServicesPage.tsx'
 import CatalogPage from './pages/CatalogPage.tsx'
 import SubscriptionsPage from './pages/SubscriptionsPage.tsx'
 import ReportsPage from './pages/ReportsPage.tsx'
+import AdminPage from './pages/AdminPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 
 // Карта страниц: какой адрес какую страницу показывает.
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="catalog" element={<CatalogPage />} />
         <Route path="subscriptions" element={<SubscriptionsPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="admin-panel" element={<AdminPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       </Route>
