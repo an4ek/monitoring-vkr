@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Segmented, Space, Table, Tag } from 'antd'
+import { Segmented, Space, Table, Tag, Tooltip } from 'antd'
 import type { TableProps } from 'antd'
 import { fetchIncidents } from '../api/incidents.ts'
 import { useCatalog } from '../hooks/useCatalog.ts'
@@ -93,10 +93,10 @@ export default function IncidentsPage() {
           value={severity}
           onChange={setSeverity}
           options={[
-            { label: 'Любая важность', value: 'all' },
-            { label: 'Критичный сбой', value: 'critical' },
-            { label: 'Предупреждение', value: 'warning' },
-            { label: 'Информация', value: 'info' },
+            { label: <Tooltip title="Показать инциденты любой важности">Любая важность</Tooltip>, value: 'all' },
+            { label: <Tooltip title="Сервис не работает, чинить нужно сразу">Критичный сбой</Tooltip>, value: 'critical' },
+            { label: <Tooltip title="Проблема есть, сервис ещё работает">Предупреждение</Tooltip>, value: 'warning' },
+            { label: <Tooltip title="Сбоя нет, событие просто записали">Информация</Tooltip>, value: 'info' },
           ]}
         />
       </Space>
