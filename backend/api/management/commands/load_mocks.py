@@ -88,7 +88,7 @@ class Command(BaseCommand):
         add_ci('sw-core-01', class_net, 'Центральный коммутатор', emp_ivanov)
         add_ci('lb-01', class_app, 'Балансировщик Nginx', emp_ivanov)
         add_ci('web-01', class_server, 'Веб-сервер сайта', emp_ivanov)
-        add_ci('app-site', class_app, 'Приложение сайта', emp_smirnov)
+        add_ci('app-site', class_app, 'Приложение сайта', emp_ivanov)
         add_ci('app-crm', class_app, 'Приложение CRM', emp_orlova)
         add_ci('db-01', class_db, 'PostgreSQL сайта', emp_ivanov)
         add_ci('db-02', class_db, 'PostgreSQL CRM', emp_ivanov)
@@ -116,7 +116,7 @@ class Command(BaseCommand):
         CIRelationship.objects.create(source_ci=ci['srv-1c'], target_ci=ci['sw-core-01'], relationship_type=rel_depends)
 
         self.stdout.write('Создание бизнес-сервисов...')
-        s_site = BusinessService.objects.create(name='Корпоративный сайт', description='Сайт компании и форма заявок', service_type='web', department=dep_sales, owner=emp_smirnov, current_status='ok')
+        s_site = BusinessService.objects.create(name='Корпоративный сайт', description='Сайт компании и форма заявок', service_type='web', department=dep_sales, owner=emp_ivanov, current_status='ok')
         s_crm = BusinessService.objects.create(name='CRM', description='Учёт клиентов и сделок', service_type='web', department=dep_sales, owner=emp_orlova, current_status='ok')
         s_1c = BusinessService.objects.create(name='1С: Бухгалтерия', description='Система бухгалтерского учета', service_type='erp', department=dep_infra, owner=emp_ivanov, current_status='ok')
         s_mail = BusinessService.objects.create(name='Корпоративная почта', description='Корпоративный email-сервис', service_type='comm', department=dep_infra, owner=emp_petrova, current_status='ok')

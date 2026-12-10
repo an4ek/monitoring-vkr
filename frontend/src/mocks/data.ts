@@ -26,9 +26,9 @@ export const people: Person[] = [
 ]
 
 export const services: Service[] = [
-  { id: 1, name: 'Корпоративный сайт', description: 'Сайт компании и форма заявок', department_id: 4, owner_id: 3, status: 'ok', slo_target: 99.5, availability: 99.92 },
+  { id: 1, name: 'Корпоративный сайт', description: 'Сайт компании и форма заявок', department_id: 4, owner_id: 1, status: 'ok', slo_target: 99.5, availability: 99.92 },
   { id: 2, name: 'CRM', description: 'Учёт клиентов и сделок', department_id: 4, owner_id: 4, status: 'down', slo_target: 99.9, availability: 98.7 },
-  { id: 3, name: 'Личный кабинет клиента', description: 'Заявки и статусы для клиентов', department_id: 5, owner_id: 3, status: 'degraded', slo_target: 99.5, availability: 99.1 },
+  { id: 3, name: 'Личный кабинет клиента', description: 'Заявки и статусы для клиентов', department_id: 5, owner_id: 1, status: 'degraded', slo_target: 99.5, availability: 99.1 },
   { id: 4, name: '1С: Бухгалтерия', description: 'Бухгалтерский учёт', department_id: 3, owner_id: 1, status: 'ok', slo_target: 99.0, availability: 99.6 },
   { id: 5, name: 'Корпоративная почта', description: 'Почта сотрудников', department_id: 1, owner_id: 2, status: 'degraded', slo_target: 99.5, availability: 99.7 },
   { id: 6, name: 'Файловое хранилище', description: 'Общие папки и резервные копии', department_id: 1, owner_id: 2, status: 'ok', slo_target: 99.0, availability: 100 },
@@ -56,9 +56,9 @@ const rawResources: RawResource[] = [
   { id: 1, name: 'sw-core-01', type: 'network', environment: 'prod', description: 'Центральный коммутатор', owner_id: 1, service_ids: [], depends_on: [], runbook_url: `${wiki}/switch` },
   { id: 2, name: 'lb-01', type: 'application', environment: 'prod', description: 'Балансировщик Nginx', owner_id: 1, service_ids: [1, 3], depends_on: [1], runbook_url: `${wiki}/nginx` },
   { id: 3, name: 'web-01', type: 'server', environment: 'prod', description: 'Веб-сервер сайта', owner_id: 1, service_ids: [1], depends_on: [1], runbook_url: `${wiki}/linux-server` },
-  { id: 4, name: 'app-site', type: 'application', environment: 'prod', description: 'Приложение сайта', owner_id: 3, service_ids: [1], depends_on: [3, 7], runbook_url: `${wiki}/site` },
+  { id: 4, name: 'app-site', type: 'application', environment: 'prod', description: 'Приложение сайта', owner_id: 1, service_ids: [1], depends_on: [3, 7], runbook_url: `${wiki}/site` },
   { id: 5, name: 'app-crm', type: 'application', environment: 'prod', description: 'Приложение CRM', owner_id: 4, service_ids: [2], depends_on: [8, 9], runbook_url: `${wiki}/crm` },
-  { id: 6, name: 'app-lk', type: 'application', environment: 'prod', description: 'Приложение личного кабинета', owner_id: 3, service_ids: [3], depends_on: [2, 8, 10], runbook_url: `${wiki}/lk` },
+  { id: 6, name: 'app-lk', type: 'application', environment: 'prod', description: 'Приложение личного кабинета', owner_id: 1, service_ids: [3], depends_on: [2, 8, 10], runbook_url: `${wiki}/lk` },
   { id: 7, name: 'db-01', type: 'database', environment: 'prod', description: 'PostgreSQL сайта', owner_id: 1, service_ids: [1], depends_on: [1], runbook_url: `${wiki}/postgresql` },
   { id: 8, name: 'db-02', type: 'database', environment: 'prod', description: 'PostgreSQL CRM и личного кабинета', owner_id: 1, service_ids: [2, 3], depends_on: [1], runbook_url: `${wiki}/postgresql` },
   { id: 9, name: 'mq-01', type: 'queue', environment: 'prod', description: 'RabbitMQ для CRM', owner_id: 1, service_ids: [2], depends_on: [1], runbook_url: `${wiki}/rabbitmq` },
