@@ -15,11 +15,12 @@ export default function SubscriptionsPage() {
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const canSubscribe = me?.role === 'engineer' || me?.role === 'manager'
+  const canView = canSubscribe || me?.role === 'subscriber'
 
   const subscriptions = useQuery({
     queryKey: ['subscriptions'],
     queryFn: fetchSubscriptions,
-    enabled: canSubscribe,
+    enabled: canView,
   })
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
@@ -40,9 +41,8 @@ export default function SubscriptionsPage() {
     onError: (error) => message.error(error.message),
   })
 
-  // По диаграмме вариантов использования подписки есть у инженера и руководителя
-  if (!canSubscribe) {
-    return <Result status="info" title="Подписки есть у инженеров и руководителей" />
+  if (!canView) {
+    return <Result status="info" title="Подписки есть у инженеров, руководителей и подписчиков" />
   }
 
   const byService = new Map((subscriptions.data ?? []).map((item) => [item.service_id, item]))
@@ -79,18 +79,22 @@ export default function SubscriptionsPage() {
         return subscription ? (
           <Space>
             <Tag color="green">Подписаны</Tag>
-            <Tooltip title="Больше не писать вам об этом сервисе">
-              <Button size="small" loading={remove.isPending} onClick={() => remove.mutate(subscription.id)}>
-                Отписаться
-              </Button>
-            </Tooltip>
+            {canSubscribe && (
+              <Tooltip title="Больше не писать вам об этом сервисе">
+                <Button size="small" loading={remove.isPending} onClick={() => remove.mutate(subscription.id)}>
+                  Отписаться
+                </Button>
+              </Tooltip>
+            )}
           </Space>
-        ) : (
+        ) : canSubscribe ? (
           <Tooltip title="Писать вам, когда этот сервис сломается">
             <Button size="small" type="primary" loading={add.isPending} onClick={() => add.mutate(service.id)}>
               Подписаться
             </Button>
           </Tooltip>
+        ) : (
+          'нет'
         )
       },
     },
@@ -101,7 +105,9 @@ export default function SubscriptionsPage() {
       <div>
         <h1>Подписки</h1>
         <p className="hint">
-          Подпишитесь на сервис, чтобы получать оповещения о его сбоях, даже если вы за него не отвечаете.
+          {canSubscribe
+            ? 'Подпишитесь на сервис, чтобы получать оповещения о его сбоях, даже если вы за него не отвечаете.'
+            : 'Сервисы, о сбоях которых вам приходят сообщения.'}
         </p>
       </div>
 
@@ -133,7 +139,7 @@ export default function SubscriptionsPage() {
         <Table<Service>
           rowKey="id"
           columns={columns}
-          dataSource={catalog.services}
+          dataSource={canSubscribe ? catalog.services : catalog.services.filter((service) => byService.has(service.id))}
           loading={catalog.isPending || subscriptions.isPending}
           pagination={false}
         />

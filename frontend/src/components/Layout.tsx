@@ -11,7 +11,7 @@ const menu: { to: string; label: string; hint: string; roles: Role[] }[] = [
   { to: '/incidents', label: 'Инциденты', hint: 'Список сбоев', roles: ['admin', 'engineer', 'manager'] },
   { to: '/services', label: 'Сервисы', hint: 'Работают ли сервисы', roles: ['admin', 'engineer', 'manager', 'subscriber'] },
   { to: '/catalog', label: 'Каталог', hint: 'Ресурсы, связи и ответственные', roles: ['admin', 'engineer', 'manager'] },
-  { to: '/subscriptions', label: 'Подписки', hint: 'О каких сервисах писать', roles: ['engineer', 'manager'] },
+  { to: '/subscriptions', label: 'Подписки', hint: 'О каких сервисах писать', roles: ['engineer', 'manager', 'subscriber'] },
   { to: '/reports', label: 'Отчёт', hint: 'Доступность за выбранный период', roles: ['manager'] },
 ]
 

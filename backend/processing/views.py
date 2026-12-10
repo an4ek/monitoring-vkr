@@ -176,7 +176,12 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 class SubscriptionViewSet(mixins.ListModelMixin, mixins.CreateModelMixin,
                           mixins.DestroyModelMixin, viewsets.GenericViewSet):
     serializer_class = SubscriptionSerializer
-    permission_classes = [HasRole.of('engineer', 'manager')]
+
+    def get_permissions(self):
+        # Подписчик только смотрит свои подписки. Подписываться могут инженер и руководитель.
+        if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return [HasRole.of('engineer', 'manager', 'subscriber')()]
+        return [HasRole.of('engineer', 'manager')()]
 
     def get_queryset(self):
         return Subscription.objects.filter(person=self.request.user.profile.person)

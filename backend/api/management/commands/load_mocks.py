@@ -138,6 +138,7 @@ class Command(BaseCommand):
         self.stdout.write('Создание подписок...')
         Subscription.objects.create(person=emp_petrova, service=s_site)
         Subscription.objects.create(person=emp_orlova, service=s_1c)
+        Subscription.objects.create(person=emp_smirnov, service=s_mail)
 
         self.stdout.write('Создание тестового инцидента...')
         inc = Incident.objects.create(
