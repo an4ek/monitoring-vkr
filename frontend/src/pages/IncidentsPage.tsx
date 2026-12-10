@@ -7,7 +7,6 @@ import { fetchIncidents } from '../api/incidents.ts'
 import { useCatalog } from '../hooks/useCatalog.ts'
 import { IncidentStatusTag, SeverityTag } from '../components/StatusTags.tsx'
 import { formatDateTime, formatDuration } from '../utils/format.ts'
-import { severityLabels } from '../utils/labels.ts'
 import type { Incident, IncidentStatus, Severity } from '../types.ts'
 
 type StatusFilter = 'all' | IncidentStatus
@@ -95,10 +94,9 @@ export default function IncidentsPage() {
           onChange={setSeverity}
           options={[
             { label: 'Любая важность', value: 'all' },
-            ...Object.entries(severityLabels).map(([value, item]) => ({
-              label: item.text,
-              value: value as Severity,
-            })),
+            { label: 'Критичный сбой', value: 'critical' },
+            { label: 'Предупреждение', value: 'warning' },
+            { label: 'Просто сообщение', value: 'info' },
           ]}
         />
       </Space>
