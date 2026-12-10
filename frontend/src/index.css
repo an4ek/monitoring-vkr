@@ -36,6 +36,12 @@ a {
   color: var(--sidebar-active);
 }
 
+.ant-tooltip-inner {
+  max-width: none;
+  white-space: nowrap;
+  background: rgba(20, 22, 28, 0.82);
+}
+
 /* Каркас: меню слева, справа шапка и содержимое */
 .layout {
   display: flex;
