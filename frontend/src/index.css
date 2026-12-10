@@ -36,10 +36,17 @@ a {
   color: var(--sidebar-active);
 }
 
-.ant-tooltip-inner {
-  max-width: none;
-  white-space: nowrap;
-  background: rgba(20, 22, 28, 0.82);
+.ant-tooltip {
+  max-width: none !important;
+}
+
+.ant-tooltip-container {
+  white-space: nowrap !important;
+  background: rgba(20, 22, 28, 0.72) !important;
+}
+
+.ant-tooltip-arrow::before {
+  background: rgba(20, 22, 28, 0.72) !important;
 }
 
 /* Каркас: меню слева, справа шапка и содержимое */
