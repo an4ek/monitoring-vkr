@@ -39,8 +39,8 @@ export default function LoginPage() {
         {/* Подсказка видна только при разработке, в собранной версии ее нет */}
         {import.meta.env.DEV && (
           <p className="hint" style={{ marginTop: 16 }}>
-            Тестовые учётные записи (пароль demo12345): ivanov, petrova — инженеры; orlova — руководитель; admin —
-            администратор.
+            Пароль у всех demo12345. Иванов — ivanov, инженер. Петрова — petrova, инженер. Орлова — orlova,
+            руководитель. Смирнов — smirnov, подписчик. admin — администратор.
           </p>
         )}
       </Card>

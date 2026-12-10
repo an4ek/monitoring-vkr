@@ -21,6 +21,7 @@ DEMO_USERS = [
     ('ivanov', Profile.Role.ENGINEER, 'ivanov'),
     ('petrova', Profile.Role.ENGINEER, 'petrova'),
     ('orlova', Profile.Role.MANAGER, 'orlova'),
+    ('smirnov', Profile.Role.SUBSCRIBER, 'smirnov'),
 ]
 
 
