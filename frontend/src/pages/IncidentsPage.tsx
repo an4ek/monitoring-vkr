@@ -96,7 +96,7 @@ export default function IncidentsPage() {
             { label: <Tooltip title="Показать инциденты любой важности">Любая важность</Tooltip>, value: 'all' },
             { label: <Tooltip title="Сервис не работает, чинить нужно сразу">Критичный сбой</Tooltip>, value: 'critical' },
             { label: <Tooltip title="Проблема есть, сервис ещё работает">Предупреждение</Tooltip>, value: 'warning' },
-            { label: <Tooltip title="Сбоя нет, событие просто записали">Информация</Tooltip>, value: 'info' },
+            { label: <Tooltip title="Низкая важность, срочно чинить не нужно">Информация</Tooltip>, value: 'info' },
           ]}
         />
       </Space>

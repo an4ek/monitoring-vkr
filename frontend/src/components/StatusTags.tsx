@@ -17,7 +17,7 @@ const statusHint: Record<IncidentStatus, string> = {
 const severityHint: Record<Severity, string> = {
   critical: 'Сервис не работает, чинить нужно сразу',
   warning: 'Проблема есть, сервис ещё работает',
-  info: 'Сбоя нет, событие просто записали',
+  info: 'Низкая важность, срочно чинить не нужно',
 }
 
 const serviceHint: Record<ServiceStatus, string> = {
