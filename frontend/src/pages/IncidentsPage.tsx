@@ -7,19 +7,23 @@ import { fetchIncidents } from '../api/incidents.ts'
 import { useCatalog } from '../hooks/useCatalog.ts'
 import { IncidentStatusTag, SeverityTag } from '../components/StatusTags.tsx'
 import { formatDateTime, formatDuration } from '../utils/format.ts'
-import type { Incident, IncidentStatus } from '../types.ts'
+import { severityLabels } from '../utils/labels.ts'
+import type { Incident, IncidentStatus, Severity } from '../types.ts'
 
-type Filter = 'all' | IncidentStatus
+type StatusFilter = 'all' | IncidentStatus
+type SeverityFilter = 'all' | Severity
 
 // Список инцидентов: каждый сбой одной строкой, сверху фильтр по статусу
 export default function IncidentsPage() {
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<StatusFilter>('all')
+  const [severity, setSeverity] = useState<SeverityFilter>('all')
   // Обновляем список каждые 5 секунд: новый инцидент появляется сам, без перезагрузки
   const incidents = useQuery({ queryKey: ['incidents'], queryFn: fetchIncidents, refetchInterval: 5_000 })
   const catalog = useCatalog()
 
   const rows = (incidents.data ?? [])
     .filter((item) => filter === 'all' || item.status === filter)
+    .filter((item) => severity === 'all' || item.severity === severity)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))
 
   const columns: TableProps<Incident>['columns'] = [
@@ -75,17 +79,29 @@ export default function IncidentsPage() {
   return (
     <>
       <h1>Инциденты</h1>
-      <Segmented<Filter>
-        style={{ margin: '8px 0 16px' }}
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { label: 'Все', value: 'all' },
-          { label: 'Открытые', value: 'open' },
-          { label: 'В работе', value: 'in_progress' },
-          { label: 'Закрытые', value: 'resolved' },
-        ]}
-      />
+      <Space style={{ margin: '8px 0 16px' }} wrap>
+        <Segmented<StatusFilter>
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { label: 'Все', value: 'all' },
+            { label: 'Открытые', value: 'open' },
+            { label: 'В работе', value: 'in_progress' },
+            { label: 'Закрытые', value: 'resolved' },
+          ]}
+        />
+        <Segmented<SeverityFilter>
+          value={severity}
+          onChange={setSeverity}
+          options={[
+            { label: 'Любая важность', value: 'all' },
+            ...Object.entries(severityLabels).map(([value, item]) => ({
+              label: item.text,
+              value: value as Severity,
+            })),
+          ]}
+        />
+      </Space>
       <Table<Incident>
         rowKey="id"
         columns={columns}

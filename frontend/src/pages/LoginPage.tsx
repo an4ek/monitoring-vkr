@@ -16,7 +16,8 @@ export default function LoginPage() {
     onSuccess: (me) => {
       queryClient.clear() // данные прошлого пользователя не показываем
       queryClient.setQueryData(['me'], me)
-      navigate((location.state as { from?: string } | null)?.from ?? '/incidents', { replace: true })
+      const home = me.role === 'subscriber' ? '/services' : '/incidents'
+      navigate((location.state as { from?: string } | null)?.from ?? home, { replace: true })
     },
   })
 

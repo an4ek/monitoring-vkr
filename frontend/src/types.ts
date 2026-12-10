@@ -133,7 +133,7 @@ export type Incident = {
 }
 
 // Роли пользователей системы (диаграмма вариантов использования)
-export type Role = 'admin' | 'engineer' | 'manager'
+export type Role = 'admin' | 'engineer' | 'manager' | 'subscriber'
 
 // Вошедший пользователь
 export type Me = {

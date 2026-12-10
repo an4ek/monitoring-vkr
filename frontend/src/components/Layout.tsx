@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Tag } from 'antd'
 import BackendStatus from './BackendStatus.tsx'
@@ -9,7 +9,7 @@ import type { Role } from '../types.ts'
 // Пункты меню и кому они видны (по диаграмме вариантов использования)
 const menu: { to: string; label: string; roles: Role[] }[] = [
   { to: '/incidents', label: 'Инциденты', roles: ['admin', 'engineer', 'manager'] },
-  { to: '/services', label: 'Сервисы', roles: ['admin', 'engineer', 'manager'] },
+  { to: '/services', label: 'Сервисы', roles: ['admin', 'engineer', 'manager', 'subscriber'] },
   { to: '/catalog', label: 'Каталог', roles: ['admin', 'engineer', 'manager'] },
   { to: '/subscriptions', label: 'Подписки', roles: ['engineer', 'manager'] },
 ]
@@ -20,6 +20,9 @@ export default function Layout() {
   const { me } = useAuth()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const location = useLocation()
+  const visible = menu.filter((item) => me && item.roles.includes(me.role))
+  const allowed = visible.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`))
 
   const onLogout = async () => {
     await logout().catch(() => undefined)
@@ -32,7 +35,7 @@ export default function Layout() {
       <aside className="sidebar">
         <div className="sidebar__logo">Мониторинг</div>
         <nav className="sidebar__nav">
-          {menu.filter((item) => me && item.roles.includes(me.role)).map((item) => (
+          {visible.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -68,7 +71,7 @@ export default function Layout() {
           )}
         </header>
         <main className="content">
-          <Outlet />
+          {me && !allowed && visible[0] ? <Navigate to={visible[0].to} replace /> : <Outlet />}
         </main>
       </div>
     </div>
