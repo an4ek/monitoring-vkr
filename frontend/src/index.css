@@ -49,6 +49,10 @@ a {
   background: rgba(20, 22, 28, 0.72) !important;
 }
 
+html.tooltips-off .ant-tooltip {
+  display: none !important;
+}
+
 /* Каркас: меню слева, справа шапка и содержимое */
 .layout {
   display: flex;
@@ -147,8 +151,17 @@ a {
 }
 
 /* Выбор сотрудника в шапке прижат к правому краю */
-.header__user {
+.header__tooltips {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.header__user {
+  margin-left: 0;
   display: flex;
   align-items: center;
   gap: 8px;

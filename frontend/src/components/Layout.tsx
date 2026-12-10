@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Tag, Tooltip } from 'antd'
+import { Button, Switch, Tag, Tooltip } from 'antd'
 import BackendStatus from './BackendStatus.tsx'
 import { logout } from '../api/auth.ts'
 import { useAuth } from '../hooks/useAuth.ts'
@@ -17,8 +18,16 @@ const menu: { to: string; label: string; hint: string; roles: Role[] }[] = [
 
 // Общий каркас всех страниц: меню слева, шапка сверху,
 // а на место <Outlet /> подставляется текущая страница.
+const TOOLTIPS_KEY = 'tooltips-enabled'
+
 export default function Layout() {
   const { me } = useAuth()
+  const [tooltips, setTooltips] = useState(() => localStorage.getItem(TOOLTIPS_KEY) !== '0')
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('tooltips-off', !tooltips)
+    localStorage.setItem(TOOLTIPS_KEY, tooltips ? '1' : '0')
+  }, [tooltips])
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -65,6 +74,10 @@ export default function Layout() {
             <Tag color="gold">Тестовые данные</Tag>
           </Tooltip>
           <BackendStatus />
+          <label className="header__tooltips">
+            <Switch size="small" checked={tooltips} onChange={setTooltips} />
+            Подсказки
+          </label>
           {me && (
             <span className="header__user">
               {me.full_name}
