@@ -498,7 +498,8 @@ class AccessTests(TestCase):
         self.login('smirnov')
         own = self.client.get('/api/subscriptions/').json()
         self.assertEqual([s['person_id'] for s in own], [3])
-        self.assertEqual(self.client.post('/api/subscriptions/', {'service_id': 2}, content_type='application/json').status_code, 403)
+        created = self.client.post('/api/subscriptions/', {'service_id': 2}, content_type='application/json')
+        self.assertEqual(created.json()['person_id'], 3)
 
     def test_only_manager_assigns_owners(self):
         for username in ('ivanov', 'admin'):
