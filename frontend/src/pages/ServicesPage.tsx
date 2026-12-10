@@ -4,11 +4,10 @@ import { Card, Col, Descriptions, Row, Spin } from 'antd'
 import { fetchIncidents } from '../api/incidents.ts'
 import { useCatalog } from '../hooks/useCatalog.ts'
 import { ServiceStatusTag } from '../components/StatusTags.tsx'
-import { formatPercent } from '../utils/format.ts'
 import { setServiceOwner } from '../api/catalog.ts'
 import OwnerCell from '../components/OwnerCell.tsx'
 
-// Сервисы: состояние каждого, доступность против цели (SLO) и открытые инциденты
+// Сервисы: текущее состояние, ответственный и открытые инциденты
 export default function ServicesPage() {
   const catalog = useCatalog()
   const incidents = useQuery({ queryKey: ['incidents'], queryFn: fetchIncidents })
@@ -26,7 +25,6 @@ export default function ServicesPage() {
             (item) => item.status !== 'resolved' && item.affected_service_ids.includes(service.id),
           )
           const resourceCount = catalog.resources.filter((item) => item.service_ids.includes(service.id)).length
-          const belowTarget = service.availability < service.slo_target
 
           return (
             <Col key={service.id} xs={24} md={12} xl={8}>
@@ -38,14 +36,6 @@ export default function ServicesPage() {
                   column={1}
                   size="small"
                   items={[
-                    {
-                      label: 'Доступность за 30 дней',
-                      children: (
-                        <span style={{ color: belowTarget ? '#c62828' : undefined }}>
-                          {formatPercent(service.availability)} (цель {formatPercent(service.slo_target)})
-                        </span>
-                      ),
-                    },
                     {
                       label: 'Ответственный',
                       children: (
