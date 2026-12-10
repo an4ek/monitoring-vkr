@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Card, Col, Result, Row, Space, Table, Tag } from 'antd'
+import { App, Button, Card, Col, Result, Row, Space, Table, Tag, Tooltip } from 'antd'
 import type { TableProps } from 'antd'
 import { fetchSubscriptions, subscribe, unsubscribe } from '../api/subscriptions.ts'
 import { useAuth } from '../hooks/useAuth.ts'
@@ -79,14 +79,18 @@ export default function SubscriptionsPage() {
         return subscription ? (
           <Space>
             <Tag color="green">Подписаны</Tag>
-            <Button size="small" loading={remove.isPending} onClick={() => remove.mutate(subscription.id)}>
-              Отписаться
-            </Button>
+            <Tooltip title="Больше не писать вам об этом сервисе">
+              <Button size="small" loading={remove.isPending} onClick={() => remove.mutate(subscription.id)}>
+                Отписаться
+              </Button>
+            </Tooltip>
           </Space>
         ) : (
-          <Button size="small" type="primary" loading={add.isPending} onClick={() => add.mutate(service.id)}>
-            Подписаться
-          </Button>
+          <Tooltip title="Писать вам, когда этот сервис сломается">
+            <Button size="small" type="primary" loading={add.isPending} onClick={() => add.mutate(service.id)}>
+              Подписаться
+            </Button>
+          </Tooltip>
         )
       },
     },

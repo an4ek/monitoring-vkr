@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Select, Space } from 'antd'
+import { App, Button, Select, Space, Tooltip } from 'antd'
 import { useAuth } from '../hooks/useAuth.ts'
 import { useCatalog } from '../hooks/useCatalog.ts'
 
@@ -37,9 +37,11 @@ export default function OwnerCell({ ownerId, onAssign, invalidate }: Props) {
     return (
       <Space size={4}>
         {name}
-        <Button size="small" type="link" onClick={() => setEditing(true)}>
-          Назначить
-        </Button>
+        <Tooltip title="Кто будет получать сообщения об этом сбое">
+          <Button size="small" type="link" onClick={() => setEditing(true)}>
+            Назначить
+          </Button>
+        </Tooltip>
       </Space>
     )
   }

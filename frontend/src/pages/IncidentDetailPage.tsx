@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Card, Col, Descriptions, Input, Modal, Result, Row, Space, Spin, Table, Tag, Timeline } from 'antd'
+import { Alert, App, Button, Card, Col, Descriptions, Input, Modal, Result, Row, Space, Spin, Table, Tag, Timeline, Tooltip } from 'antd'
 import type { TableProps } from 'antd'
 import { closeIncident, fetchIncident, fetchIncidentEvents, takeIncident } from '../api/incidents.ts'
 import { useAuth } from '../hooks/useAuth.ts'
@@ -138,11 +138,15 @@ export default function IncidentDetailPage() {
       {data.status !== 'resolved' && isEngineer && (
         <Space>
           {data.status === 'open' && (
-            <Button type="primary" loading={take.isPending} onClick={() => take.mutate()}>
-              Взять в работу
-            </Button>
+            <Tooltip title="Инцидент закрепляется за вами">
+              <Button type="primary" loading={take.isPending} onClick={() => take.mutate()}>
+                Взять в работу
+              </Button>
+            </Tooltip>
           )}
-          <Button onClick={() => setCloseOpen(true)}>Закрыть</Button>
+          <Tooltip title="Закрыть вручную, если восстановление не пришло">
+            <Button onClick={() => setCloseOpen(true)}>Закрыть</Button>
+          </Tooltip>
         </Space>
       )}
 

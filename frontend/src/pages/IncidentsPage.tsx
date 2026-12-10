@@ -83,10 +83,10 @@ export default function IncidentsPage() {
           value={filter}
           onChange={setFilter}
           options={[
-            { label: 'Все', value: 'all' },
-            { label: 'Открытые', value: 'open' },
-            { label: 'В работе', value: 'in_progress' },
-            { label: 'Закрытые', value: 'resolved' },
+            { label: <Tooltip title="Показать все инциденты">Все</Tooltip>, value: 'all' },
+            { label: <Tooltip title="Сбой есть, его ещё не взяли">Открытые</Tooltip>, value: 'open' },
+            { label: <Tooltip title="Инженер уже разбирает">В работе</Tooltip>, value: 'in_progress' },
+            { label: <Tooltip title="Сбой устранён">Закрытые</Tooltip>, value: 'resolved' },
           ]}
         />
         <Segmented<SeverityFilter>
