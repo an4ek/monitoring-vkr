@@ -20,7 +20,7 @@ export const incidentStatusLabels: Record<IncidentStatus, { text: string; color:
 export const severityLabels: Record<Severity, { text: string; color: string }> = {
   critical: { text: 'Критично', color: 'red' },
   warning: { text: 'Предупреждение', color: 'gold' },
-  info: { text: 'Информация', color: '#1d4e89' },
+  info: { text: 'Информация', color: 'rgba(29, 78, 137, 0.72)' },
 }
 
 export const serviceStatusLabels: Record<ServiceStatus, { text: string; color: string }> = {
