@@ -12,7 +12,7 @@ const menu: { to: string; label: string; hint: string; roles: Role[] }[] = [
   { to: '/services', label: 'Сервисы', hint: 'Работают ли сервисы', roles: ['admin', 'engineer', 'manager', 'subscriber'] },
   { to: '/catalog', label: 'Каталог', hint: 'Ресурсы, связи и ответственные', roles: ['admin', 'engineer', 'manager'] },
   { to: '/subscriptions', label: 'Подписки', hint: 'О каких сервисах писать', roles: ['engineer', 'manager'] },
-  { to: '/reports', label: 'Отчёт', hint: 'Доступность сервисов за 30 дней', roles: ['manager'] },
+  { to: '/reports', label: 'Отчёт', hint: 'Доступность за выбранный период', roles: ['manager'] },
 ]
 
 // Общий каркас всех страниц: меню слева, шапка сверху,
