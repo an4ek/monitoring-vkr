@@ -96,7 +96,7 @@ export default function IncidentsPage() {
             { label: 'Любая важность', value: 'all' },
             { label: 'Критичный сбой', value: 'critical' },
             { label: 'Предупреждение', value: 'warning' },
-            { label: 'Просто сообщение', value: 'info' },
+            { label: 'Информация', value: 'info' },
           ]}
         />
       </Space>
