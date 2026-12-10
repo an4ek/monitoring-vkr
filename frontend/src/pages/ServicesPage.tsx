@@ -28,10 +28,16 @@ export default function ServicesPage() {
 
           return (
             <Col key={service.id} xs={24} md={12} xl={8}>
-              <Card title={service.name} extra={<ServiceStatusTag status={service.status} />}>
-                <p className="hint" style={{ marginBottom: 12 }}>
-                  {service.description}
-                </p>
+              <Card
+                title={service.name}
+                extra={<ServiceStatusTag status={service.status} />}
+                styles={{ body: { paddingTop: 12 } }}
+              >
+                {service.description ? (
+                  <p className="hint" style={{ marginBottom: 8 }}>
+                    {service.description}
+                  </p>
+                ) : null}
                 <Descriptions
                   column={1}
                   size="small"
